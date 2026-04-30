@@ -22,6 +22,7 @@ const SermonNotes = lazy(() => import('./components/SermonNotes'));
 const MeetingMinutes = lazy(() => import('./components/MeetingMinutes'));
 const MinisterDiary = lazy(() => import('./components/MinisterDiary'));
 const JohnWesley = lazy(() => import('./components/JohnWesley'));
+const BookOfWorship = lazy(() => import('./components/BookOfWorship'));
 
 // Loading component
 const LoadingFallback = () => (
@@ -81,6 +82,8 @@ const App: React.FC = () => {
           <Route path="/diary" element={<Layout><MinisterDiary /></Layout>} />
 
           <Route path="/john-wesley" element={<Layout><JohnWesley /></Layout>} />
+
+          <Route path="/book-of-worship" element={<Layout><BookOfWorship /></Layout>} />
           
           <Route path="/settings" element={<Layout><Settings /></Layout>} />
           

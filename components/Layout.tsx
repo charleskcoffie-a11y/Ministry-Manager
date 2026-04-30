@@ -16,6 +16,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   const [sidebarOpen, setSidebarOpen] = React.useState(false);
   const location = useLocation();
   const { isDark, toggle: toggleDark } = useDarkMode();
+  const isBookOfWorshipPage = location.pathname.startsWith('/book-of-worship');
 
   const isActiveLink = (path: string) => {
     if (path === '/') return location.pathname === '/';
@@ -34,6 +35,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
       title: 'Pastoral Ministry',
       items: [
         { to: '/hymnal', label: 'Canticles & Hymns', icon: Music, showOnBottom: true, mobileLabel: 'Hymns' },
+        { to: '/book-of-worship', label: 'Book of Worship', icon: BookOpen, showOnBottom: false },
         { to: '/song-canvas', label: 'Akan & English Songs', icon: Book, showOnBottom: false },
         { to: '/sermons', label: 'Sermon Builder', icon: Scroll, showOnBottom: false },
         { to: '/sermon-notes', label: 'Sermon Notes', icon: PenTool, showOnBottom: false },
@@ -176,8 +178,8 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         </header>
 
         {/* Main Body */}
-        <main className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6 lg:p-10 pb-28 lg:pb-10 scroll-smooth">
-          <div className="max-w-7xl mx-auto h-full">
+        <main className={`flex-1 min-h-0 h-full overflow-x-hidden scroll-smooth ${isBookOfWorshipPage ? 'overflow-y-hidden p-0 pb-0' : 'overflow-y-auto p-4 sm:p-6 lg:p-10 pb-28 lg:pb-10'}`}>
+          <div className={`${isBookOfWorshipPage ? 'w-full h-full min-h-0' : 'max-w-7xl mx-auto h-full'}`}>
             {children}
           </div>
         </main>
