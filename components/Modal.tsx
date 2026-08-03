@@ -6,10 +6,12 @@ interface ModalProps {
   onClose: () => void;
   onConfirm?: () => void;
   title: string;
-  message: string;
+  message?: string;
   type?: 'info' | 'success' | 'warning' | 'error' | 'confirm';
   confirmText?: string;
   cancelText?: string;
+  maxWidthClass?: string;
+  children?: React.ReactNode;
 }
 
 const Modal: React.FC<ModalProps> = ({
@@ -20,7 +22,9 @@ const Modal: React.FC<ModalProps> = ({
   message,
   type = 'info',
   confirmText = 'OK',
-  cancelText = 'Cancel'
+  cancelText = 'Cancel',
+  maxWidthClass = 'max-w-md',
+  children,
 }) => {
   if (!isOpen) return null;
 
@@ -51,30 +55,34 @@ const Modal: React.FC<ModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm animate-fade-in"
       onClick={handleBackdropClick}
     >
-      <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full mx-4 overflow-hidden transform transition-all scale-100 animate-fade-in">
+      <div className={`bg-white dark:bg-slate-900 rounded-2xl shadow-2xl ${maxWidthClass} w-full mx-4 overflow-hidden transform transition-all scale-100 animate-fade-in border border-gray-200 dark:border-slate-700`}>
         {/* Header */}
-        <div className={`${bgColors[type]} px-6 py-4 flex items-center gap-3 border-b border-gray-200`}>
+        <div className={`${bgColors[type]} dark:bg-slate-800 px-6 py-4 flex items-center gap-3 border-b border-gray-200 dark:border-slate-700`}>
           {icons[type]}
-          <h3 className="text-lg font-semibold text-gray-900 flex-1">{title}</h3>
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-white flex-1">{title}</h3>
           <button
             onClick={onClose}
-            className="p-1 hover:bg-white/50 rounded-lg transition-colors"
+            className="p-1 hover:bg-white/60 dark:hover:bg-slate-700 rounded-lg transition-colors"
           >
-            <X className="w-5 h-5 text-gray-500" />
+            <X className="w-5 h-5 text-gray-500 dark:text-slate-300" />
           </button>
         </div>
 
         {/* Body */}
         <div className="px-6 py-6">
-          <p className="text-gray-700 leading-relaxed whitespace-pre-line">{message}</p>
+          {children ? (
+            children
+          ) : (
+            <p className="text-gray-700 dark:text-slate-200 leading-relaxed whitespace-pre-line">{message}</p>
+          )}
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 bg-gray-50 flex gap-3 justify-end border-t border-gray-200">
+        <div className="px-6 py-4 bg-gray-50 dark:bg-slate-800/70 flex gap-3 justify-end border-t border-gray-200 dark:border-slate-700">
           {type === 'confirm' && (
             <button
               onClick={onClose}
-              className="px-4 py-2 rounded-lg font-medium text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 transition-colors"
+              className="px-4 py-2 rounded-lg font-medium text-gray-700 dark:text-slate-200 bg-white dark:bg-slate-700 border border-gray-300 dark:border-slate-600 hover:bg-gray-50 dark:hover:bg-slate-600 transition-colors"
             >
               {cancelText}
             </button>
