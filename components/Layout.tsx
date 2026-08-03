@@ -4,9 +4,12 @@ import { Link, useLocation } from 'react-router-dom';
 import { 
   LayoutDashboard, Book, CheckSquare, Lightbulb, Menu, X, Settings, 
   Home, Calendar, Music, Bell, Scroll, Flame, HeartHandshake, 
-  ChevronRight, PenTool, ClipboardList, BookHeart, BookOpen, Moon, Sun
+  ChevronRight, PenTool, ClipboardList, BookHeart, BookOpen, Moon, Sun, LogOut, ShieldCheck, MessageSquarePlus
 } from 'lucide-react';
 import { useDarkMode } from '../hooks/useDarkMode';
+import { supabase } from '../supabaseClient';
+
+declare const __APP_VERSION__: string;
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -14,9 +17,35 @@ interface LayoutProps {
 
 const Layout: React.FC<LayoutProps> = ({ children }) => {
   const [sidebarOpen, setSidebarOpen] = React.useState(false);
+  const [userEmail, setUserEmail] = React.useState('');
+  const [isAdmin, setIsAdmin] = React.useState(false);
   const location = useLocation();
   const { isDark, toggle: toggleDark } = useDarkMode();
   const isBookOfWorshipPage = location.pathname.startsWith('/book-of-worship');
+
+  React.useEffect(() => {
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (!user?.email) return;
+      setUserEmail(user.email);
+      supabase
+        .from('user_profiles')
+        .select('is_admin')
+        .eq('id', user.id)
+        .single()
+        .then(({ data }) => { if (data?.is_admin) setIsAdmin(true); });
+    });
+  }, []);
+
+  // Derive display name and initials from email
+  const emailPrefix = userEmail.split('@')[0] || '';
+  const displayName = emailPrefix
+    .replace(/[._-]/g, ' ')
+    .replace(/\b\w/g, c => c.toUpperCase());
+  const initials = displayName.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() || '?';
+
+  const handleSignOut = async () => {
+    await supabase.auth.signOut();
+  };
 
   const isActiveLink = (path: string) => {
     if (path === '/') return location.pathname === '/';
@@ -55,6 +84,8 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         { to: '/meetings', label: 'Meeting Minutes', icon: ClipboardList, showOnBottom: false },
         { to: '/standing-orders', label: 'Constitution', icon: Book, showOnBottom: false },
         { to: '/settings', label: 'Settings', icon: Settings, showOnBottom: false },
+        { to: '/feedback', label: 'Send Feedback', icon: MessageSquarePlus, showOnBottom: false },
+        ...(isAdmin ? [{ to: '/admin', label: 'Utility (Admin)', icon: ShieldCheck, showOnBottom: false }] : []),
       ]
     }
   ];
@@ -137,12 +168,19 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         <div className="p-4 border-t border-white/5 bg-black/20">
             <div className="flex items-center gap-3 px-2">
                 <div className="w-8 h-8 rounded-full bg-indigo-500 flex items-center justify-center text-xs font-bold text-white ring-2 ring-indigo-400/30">
-                    RC
+                    {initials}
                 </div>
-                <div className="overflow-hidden">
-                    <p className="text-sm font-medium text-white truncate">Rev. Coffie</p>
-                    <p className="text-xs text-slate-500 truncate">North America Diocese</p>
+                <div className="overflow-hidden flex-1">
+                    <p className="text-sm font-medium text-white truncate">{displayName || userEmail}</p>
+                    <p className="text-xs text-slate-500 truncate">{userEmail}</p>
                 </div>
+                <button
+                  onClick={handleSignOut}
+                  title="Sign out"
+                  className="p-1.5 text-slate-500 hover:text-red-400 hover:bg-white/10 rounded-lg transition-all"
+                >
+                  <LogOut className="w-4 h-4" />
+                </button>
             </div>
           <div className="mt-3 px-2">
             <button
@@ -152,6 +190,11 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
               {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               <span>{isDark ? 'Light Mode' : 'Dark Mode'}</span>
             </button>
+          </div>
+          <div className="mt-2 px-2 text-center">
+            <span className="text-[10px] text-slate-600 tracking-wider">
+              v{(typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.0.0')}
+            </span>
           </div>
         </div>
       </aside>

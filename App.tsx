@@ -1,9 +1,12 @@
 
-import React, { useState, Suspense, lazy } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import Layout from './components/Layout';
 import PINLock from './components/PINLock';
+import SetPIN from './components/SetPIN';
+import Auth from './components/Auth';
+import { supabase } from './supabaseClient';
 
 // Lazy load route components for code splitting
 const Home = lazy(() => import('./components/Home'));
@@ -23,6 +26,10 @@ const MeetingMinutes = lazy(() => import('./components/MeetingMinutes'));
 const MinisterDiary = lazy(() => import('./components/MinisterDiary'));
 const JohnWesley = lazy(() => import('./components/JohnWesley'));
 const BookOfWorship = lazy(() => import('./components/BookOfWorship'));
+const AdminPanel = lazy(() => import('./components/AdminPanel'));
+const Feedback = lazy(() => import('./components/Feedback'));
+
+declare const __APP_VERSION__: string;
 
 // Loading component
 const LoadingFallback = () => (
@@ -34,19 +41,143 @@ const LoadingFallback = () => (
   </div>
 );
 
+const PendingApproval: React.FC<{ email: string; onSignOut: () => void }> = ({ email, onSignOut }) => (
+  <div className="min-h-screen flex items-center justify-center bg-gray-100 px-4">
+    <div className="max-w-md w-full bg-white rounded-lg shadow-xl overflow-hidden">
+      <div className="px-6 py-10 text-center">
+        <div className="w-16 h-16 bg-yellow-100 rounded-full flex items-center justify-center mx-auto mb-4">
+          <Loader2 className="w-8 h-8 text-yellow-500" />
+        </div>
+        <h2 className="text-2xl font-bold text-gray-800 mb-2">Awaiting Approval</h2>
+        <p className="text-gray-600 mb-1">
+          Your account (<span className="font-medium">{email}</span>) has been created.
+        </p>
+        <p className="text-gray-600 mb-6">
+          Please wait for the administrator to approve your access. You'll be able to log in once approved.
+        </p>
+        <button
+          onClick={onSignOut}
+          className="text-sm text-red-500 hover:text-red-700 font-medium focus:outline-none"
+        >
+          Sign out
+        </button>
+      </div>
+    </div>
+  </div>
+);
+
 const App: React.FC = () => {
-  // Check session storage to see if already unlocked in this browser session
+  const [session, setSession] = useState<any>(undefined);
+  const [isApproved, setIsApproved] = useState<boolean | null>(null);
+  const [userPin, setUserPin] = useState<string | null | undefined>(undefined); // undefined=loading, null=not set
   const [isUnlocked, setIsUnlocked] = useState<boolean>(() => {
     return sessionStorage.getItem('ministryAppUnlocked') === 'true';
   });
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setSession(session);
+    });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setSession(session);
+      if (!session) {
+        sessionStorage.removeItem('ministryAppUnlocked');
+        setIsUnlocked(false);
+        setIsApproved(null);
+        setUserPin(undefined);
+      }
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
+
+  // Fetch approval status + PIN whenever session is established
+  useEffect(() => {
+    if (!session) return;
+    setIsApproved(null);
+    setUserPin(undefined);
+    supabase
+      .from('user_profiles')
+      .select('approved, pin')
+      .eq('id', session.user.id)
+      .single()
+      .then(({ data, error }) => {
+        if (error) {
+          // If pin column doesn't exist yet, try fetching just approved
+          if (error.message?.includes('pin')) {
+            supabase
+              .from('user_profiles')
+              .select('approved')
+              .eq('id', session.user.id)
+              .single()
+              .then(({ data: d2 }) => {
+                setIsApproved(d2?.approved ?? false);
+                setUserPin(null); // treat as not set
+              })
+              .catch(() => { setIsApproved(false); setUserPin(null); });
+          } else {
+            setIsApproved(false);
+            setUserPin(null);
+          }
+          return;
+        }
+        setIsApproved(data?.approved ?? false);
+        setUserPin(data?.pin ?? null);
+      })
+      .catch(() => { setIsApproved(false); setUserPin(null); });
+  }, [session]);
 
   const handleUnlock = () => {
     sessionStorage.setItem('ministryAppUnlocked', 'true');
     setIsUnlocked(true);
   };
 
+  const handlePinSet = (newPin: string) => {
+    setUserPin(newPin);
+  };
+
+  const handlePinChanged = (newPin: string) => {
+    setUserPin(newPin);
+    // Reset unlock so user enters new PIN immediately
+    sessionStorage.removeItem('ministryAppUnlocked');
+    setIsUnlocked(false);
+  };
+
+  const handleSignOut = async () => {
+    await supabase.auth.signOut();
+  };
+
+  // Still checking auth state
+  if (session === undefined || (session && (isApproved === null || userPin === undefined))) {
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-gray-50">
+        <div className="flex flex-col items-center gap-3">
+          <Loader2 className="w-10 h-10 animate-spin text-indigo-600" />
+          <p className="text-sm text-gray-600 font-medium">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Not logged in → show sign-in / sign-up screen
+  if (!session) {
+    return <Auth />;
+  }
+
+  // Logged in but not yet approved by admin
+  if (!isApproved) {
+    return <PendingApproval email={session.user.email} onSignOut={handleSignOut} />;
+  }
+
+  // Approved but no PIN set yet → let user create their PIN
+  if (userPin === null) {
+    return <SetPIN userId={session.user.id} onPinSet={handlePinSet} />;
+  }
+
+  // Approved but PIN not entered this session
   if (!isUnlocked) {
-    return <PINLock onUnlock={handleUnlock} />;
+    return <PINLock onUnlock={handleUnlock} correctPin={userPin} />;
   }
 
   return (
@@ -85,7 +216,11 @@ const App: React.FC = () => {
 
           <Route path="/book-of-worship" element={<Layout><BookOfWorship /></Layout>} />
           
-          <Route path="/settings" element={<Layout><Settings /></Layout>} />
+          <Route path="/settings" element={<Layout><Settings onPinChanged={handlePinChanged} /></Layout>} />
+          
+          <Route path="/admin" element={<Layout><AdminPanel /></Layout>} />
+          
+          <Route path="/feedback" element={<Layout><Feedback /></Layout>} />
           
           {/* Redirect unknown paths to home */}
           <Route path="*" element={<Navigate to="/" replace />} />

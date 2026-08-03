@@ -534,7 +534,7 @@ const SongCanvas: React.FC = () => {
               const rowsToInsert = missingIds.map((songId) => ({ song_id: songId }));
               const { error: mergeError } = await supabase
                 .from('song_canvas_favorites')
-                .upsert(rowsToInsert, { onConflict: 'song_id' });
+                .upsert(rowsToInsert, { onConflict: 'user_id,song_id' });
 
               if (!mergeError) {
                 missingIds.forEach((songId) => remoteFavoriteIds.add(songId));
@@ -718,7 +718,7 @@ const SongCanvas: React.FC = () => {
         if (willFavorite) {
           const { error } = await supabase
             .from('song_canvas_favorites')
-            .upsert({ song_id: songId }, { onConflict: 'song_id' });
+            .upsert({ song_id: songId }, { onConflict: 'user_id,song_id' });
 
           if (error) {
             throw error;

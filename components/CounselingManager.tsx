@@ -2,7 +2,6 @@
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../supabaseClient';
 import { CounselingSession, CaseType, CounselingStatus } from '../types';
-import { APP_CONSTANTS } from '../constants';
 import { 
   ShieldCheck, Lock, Unlock, Eye, EyeOff, User, 
   Plus, Search, Calendar, Activity, Heart, Users, 
@@ -32,9 +31,22 @@ const CounselingManager: React.FC = () => {
   const [blurMode, setBlurMode] = useState(true);
   const [inputCode, setInputCode] = useState('');
   const [lockError, setLockError] = useState('');
-    const [masterCode, setMasterCode] = useState(
-        () => localStorage.getItem(APP_CONSTANTS.COUNSELING_MASTER_CODE_STORAGE_KEY) || APP_CONSTANTS.COUNSELING_MASTER_CODE
-    );
+  const [masterCode, setMasterCode] = useState<string | null>(null);
+
+  // Load the user's personal PIN from user_profiles
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (!user) return;
+      supabase
+        .from('user_profiles')
+        .select('pin')
+        .eq('id', user.id)
+        .single()
+        .then(({ data }) => {
+          setMasterCode(data?.pin ?? null);
+        });
+    });
+  }, []);
 
   // Data State
   const [sessions, setSessions] = useState<CounselingSession[]>([]);
@@ -57,47 +69,24 @@ const CounselingManager: React.FC = () => {
   });
   const [createReminder, setCreateReminder] = useState(false);
 
-  useEffect(() => {
-    if (!isLocked) {
-      fetchSessions();
-    }
-  }, [isLocked]);
-
     useEffect(() => {
-        const syncMasterCode = async () => {
-            try {
-                const { data, error } = await supabase
-                    .from('uploaded_documents')
-                    .select('content')
-                    .eq('id', APP_CONSTANTS.COUNSELING_MASTER_CODE_DOC_ID)
-                    .single();
-
-                if (error && (error as any).code !== 'PGRST116') {
-                    console.error('Failed to load counseling code from database:', error);
-                    return;
-                }
-
-                const syncedCode = normalizeCounselingCode(data?.content);
-                if (!syncedCode) return;
-
-                setMasterCode(syncedCode);
-                localStorage.setItem(APP_CONSTANTS.COUNSELING_MASTER_CODE_STORAGE_KEY, syncedCode);
-            } catch (error) {
-                console.error('Unexpected error loading counseling code:', error);
-            }
-        };
-
-        syncMasterCode();
-    }, []);
+      if (!isLocked) {
+        fetchSessions();
+      }
+    }, [isLocked]);
 
   const handleUnlock = (e: React.FormEvent) => {
     e.preventDefault();
-        if (inputCode.trim() === masterCode) {
+    if (!masterCode) {
+      setLockError('PIN not set. Please set your login PIN first.');
+      return;
+    }
+    if (inputCode.trim() === masterCode) {
       setIsLocked(false);
       setLockError('');
       setInputCode('');
     } else {
-      setLockError('Incorrect Master Code');
+      setLockError('Incorrect PIN');
       setInputCode('');
     }
   };

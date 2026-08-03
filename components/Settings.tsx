@@ -18,7 +18,7 @@ type ConstitutionStatus = {
   updatedAt: string | null;
 };
 
-const Settings: React.FC = () => {
+const Settings: React.FC<{ onPinChanged?: (newPin: string) => void }> = ({ onPinChanged }) => {
   const { modalState, showAlert, showConfirm, closeModal } = useModal();
   
   // Connection Test State
@@ -55,7 +55,12 @@ const Settings: React.FC = () => {
   const [ocrError, setOcrError] = useState<string | null>(null);
 
   // Security / PIN State
+  const [currentLoginPin, setCurrentLoginPin] = useState<string | null>(null); // loaded from Supabase
   const [oldPin, setOldPin] = useState('');
+  // Account password (Supabase email/password)
+  const [newAccountPassword, setNewAccountPassword] = useState('');
+  const [confirmAccountPassword, setConfirmAccountPassword] = useState('');
+  const [accountPasswordMessage, setAccountPasswordMessage] = useState({ text: '', type: '' });
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [pinMessage, setPinMessage] = useState({ text: '', type: '' });
@@ -132,7 +137,7 @@ CREATE POLICY "Allow all"
     return null;
   };
 
-  const getCurrentLoginPin = () => localStorage.getItem('ministryAppPIN') || APP_CONSTANTS.DEFAULT_PIN;
+  const getCurrentLoginPin = () => currentLoginPin || APP_CONSTANTS.DEFAULT_PIN;
   const getCurrentSettingsLockPin = () => localStorage.getItem(APP_CONSTANTS.SETTINGS_LOCK_PIN_STORAGE_KEY) || getCurrentLoginPin();
 
   const handleUnlockSettings = (e: React.FormEvent) => {
@@ -158,6 +163,12 @@ CREATE POLICY "Allow all"
 
   useEffect(() => {
       setVerseSource(localStorage.getItem('dailyVerseSource') || (getAiFeatureStatus().available ? 'ai' : 'plan'));
+      // Load the user's PIN from Supabase on mount
+      supabase.auth.getUser().then(({ data: { user } }) => {
+        if (!user) return;
+        supabase.from('user_profiles').select('pin').eq('id', user.id).single()
+          .then(({ data }) => { if (data?.pin) setCurrentLoginPin(data.pin); });
+      });
   }, []);
 
   useEffect(() => {
@@ -567,7 +578,7 @@ CREATE POLICY "Allow all"
   };
 
   // --- PIN Change Logic ---
-  const handleChangePin = (e: React.FormEvent) => {
+  const handleChangePin = async (e: React.FormEvent) => {
     e.preventDefault();
     setPinMessage({ text: '', type: '' });
 
@@ -588,11 +599,28 @@ CREATE POLICY "Allow all"
       return;
     }
 
-    localStorage.setItem('ministryAppPIN', newPin);
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      setPinMessage({ text: 'Not signed in. Please log in again.', type: 'error' });
+      return;
+    }
+
+    const { error } = await supabase
+      .from('user_profiles')
+      .update({ pin: newPin })
+      .eq('id', user.id);
+
+    if (error) {
+      setPinMessage({ text: 'Failed to update PIN. Please try again.', type: 'error' });
+      return;
+    }
+
+    setCurrentLoginPin(newPin);
     setPinMessage({ text: 'Login password updated successfully!', type: 'success' });
     setOldPin('');
     setNewPin('');
     setConfirmPin('');
+    onPinChanged?.(newPin);
   };
 
   const handleChangeCounselingCode = async (e: React.FormEvent) => {
@@ -967,8 +995,7 @@ CREATE POLICY "Allow all"
            <div className="bg-slate-50 p-6 rounded-lg border border-slate-100">
               <h3 className="font-bold text-slate-700 mb-2">Login Password (App Lock)</h3>
               <p className="text-sm text-slate-500 mb-4">
-                Change the login password used to unlock the app at startup.
-                Default login password is <strong>{APP_CONSTANTS.DEFAULT_PIN}</strong>.
+                Change the PIN used to unlock the app at startup.
               </p>
               
               <form onSubmit={handleChangePin} className="space-y-4">
@@ -1119,6 +1146,59 @@ CREATE POLICY "Allow all"
                      {counselingCodeMessage.text}
                    </div>
                  )}
+              </form>
+           </div>
+
+           {/* Account Password (Supabase login) */}
+           <div className="bg-slate-50 p-6 rounded-lg border border-slate-100">
+              <h3 className="font-bold text-slate-700 mb-2 flex items-center gap-2">
+                <KeyRound className="w-4 h-4" /> Account Password
+              </h3>
+              <p className="text-sm text-slate-500 mb-4">
+                Change the email/password used to sign in to your account.
+              </p>
+              <form onSubmit={async (e) => {
+                e.preventDefault();
+                setAccountPasswordMessage({ text: '', type: '' });
+                if (newAccountPassword.length < 6) {
+                  setAccountPasswordMessage({ text: 'Password must be at least 6 characters', type: 'error' });
+                  return;
+                }
+                if (newAccountPassword !== confirmAccountPassword) {
+                  setAccountPasswordMessage({ text: 'Passwords do not match', type: 'error' });
+                  return;
+                }
+                const { error } = await supabase.auth.updateUser({ password: newAccountPassword });
+                if (error) {
+                  setAccountPasswordMessage({ text: error.message, type: 'error' });
+                } else {
+                  setAccountPasswordMessage({ text: 'Account password updated successfully!', type: 'success' });
+                  setNewAccountPassword('');
+                  setConfirmAccountPassword('');
+                }
+              }} className="space-y-3">
+                <input
+                  type="password"
+                  placeholder="New password (min 6 chars)"
+                  className="w-full p-2.5 border rounded-lg focus:ring-2 focus:ring-slate-400 outline-none"
+                  value={newAccountPassword}
+                  onChange={e => setNewAccountPassword(e.target.value)}
+                />
+                <input
+                  type="password"
+                  placeholder="Confirm new password"
+                  className="w-full p-2.5 border rounded-lg focus:ring-2 focus:ring-slate-400 outline-none"
+                  value={confirmAccountPassword}
+                  onChange={e => setConfirmAccountPassword(e.target.value)}
+                />
+                <button type="submit" className="w-full py-2.5 bg-slate-800 text-white rounded-lg hover:bg-black font-medium transition-colors flex items-center justify-center gap-2">
+                  <Save className="w-4 h-4" /> Update Password
+                </button>
+                {accountPasswordMessage.text && (
+                  <div className={`text-sm text-center font-medium py-2 rounded ${accountPasswordMessage.type === 'success' ? 'text-green-700 bg-green-50' : 'text-red-700 bg-red-50'}`}>
+                    {accountPasswordMessage.text}
+                  </div>
+                )}
               </form>
            </div>
 

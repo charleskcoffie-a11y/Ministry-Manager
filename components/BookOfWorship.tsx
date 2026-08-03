@@ -154,7 +154,7 @@ const BookOfWorship: React.FC = () => {
     setNoteSaving(true);
     await supabase.from(BOW_NOTES_TABLE).upsert(
       { section_id: sectionId, note_text: text },
-      { onConflict: 'section_id' }
+      { onConflict: 'user_id,section_id' }
     );
     setNoteSaving(false);
   }, []);

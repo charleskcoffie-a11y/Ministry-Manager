@@ -7,6 +7,9 @@ export default defineConfig(({ mode }) => {
     const env = loadEnv(mode, '.', '');
     return {
       base: '/Ministry-Manager/', // Ensures correct asset loading from subdirectory
+      define: {
+        __APP_VERSION__: JSON.stringify(process.env.npm_package_version || '1.0.0'),
+      },
       server: {
         port: 3000,
         host: '0.0.0.0',
