@@ -66,7 +66,7 @@ const Modal: React.FC<ModalProps> = ({
 
         {/* Body */}
         <div className="px-6 py-6">
-          <p className="text-gray-700 leading-relaxed">{message}</p>
+          <p className="text-gray-700 leading-relaxed whitespace-pre-line">{message}</p>
         </div>
 
         {/* Footer */}

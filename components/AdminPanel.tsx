@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../supabaseClient';
 import { ShieldCheck, UserCheck, UserX, Loader2, RefreshCw, Crown, Clock, MessageSquare, Bug, Sparkles, MessageCircle, CheckCheck, Circle, KeyRound, Mail } from 'lucide-react';
+import Modal from './Modal';
 
 interface UserProfile {
   id: string;
@@ -21,6 +22,13 @@ interface FeedbackItem {
 }
 
 type Tab = 'users' | 'feedback';
+type ConfirmActionType = 'approval' | 'reset_pin' | 'reset_password';
+
+interface ConfirmAction {
+  type: ConfirmActionType;
+  user: UserProfile;
+  nextApproved?: boolean;
+}
 
 const categoryIcon = (cat: string) => {
   if (cat === 'Bug') return <Bug className="w-3.5 h-3.5 text-red-500" />;
@@ -44,6 +52,9 @@ const AdminPanel: React.FC = () => {
   const [currentUserId, setCurrentUserId] = useState<string>('');
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
   const [expandedFeedback, setExpandedFeedback] = useState<string | null>(null);
+  const [userSearch, setUserSearch] = useState('');
+  const [userActionMessage, setUserActionMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user } }) => {
@@ -104,25 +115,56 @@ const AdminPanel: React.FC = () => {
     if (tab === 'feedback' && feedback.length === 0) loadFeedback();
   };
 
-  const toggleApproval = async (user: UserProfile) => {
+  const getDisplayName = (email: string) => {
+    const emailPrefix = email?.split('@')[0] || '';
+    return emailPrefix.replace(/[._-]/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  };
+
+  const requestApprovalChange = (user: UserProfile) => {
     if (user.id === currentUserId) return;
+    setConfirmAction({ type: 'approval', user, nextApproved: !user.approved });
+  };
+
+  const toggleApproval = async (user: UserProfile, nextApproved: boolean) => {
     setUpdating(user.id);
     const { error } = await supabase
       .from('user_profiles')
-      .update({ approved: !user.approved })
+      .update({ approved: nextApproved })
       .eq('id', user.id);
     if (!error) {
-      setUsers(prev => prev.map(u => u.id === user.id ? { ...u, approved: !u.approved } : u));
+      setUsers(prev => prev.map(u => u.id === user.id ? { ...u, approved: nextApproved } : u));
+      setUserActionMessage({
+        type: 'success',
+        text: `${nextApproved ? 'Approved' : 'Revoked approval for'} ${user.email}`,
+      });
+    } else {
+      setUserActionMessage({
+        type: 'error',
+        text: `Failed to update ${user.email}: ${error.message}`,
+      });
     }
     setUpdating(null);
   };
 
-  const resetUserPin = async (user: UserProfile) => {
+  const requestPinReset = (user: UserProfile) => {
     if (user.id === currentUserId) return;
+    setConfirmAction({ type: 'reset_pin', user });
+  };
+
+  const resetUserPin = async (user: UserProfile) => {
     setUpdating(user.id + '_pin');
-    await supabase.from('user_profiles').update({ pin: null }).eq('id', user.id);
+    const { error } = await supabase.from('user_profiles').update({ pin: null }).eq('id', user.id);
     setUpdating(null);
-    alert(`PIN reset for ${user.email}. They will be prompted to create a new PIN on next login.`);
+    if (error) {
+      setUserActionMessage({ type: 'error', text: `Failed to reset PIN for ${user.email}: ${error.message}` });
+      return;
+    }
+
+    setUserActionMessage({ type: 'success', text: `PIN reset for ${user.email}` });
+  };
+
+  const requestPasswordReset = (user: UserProfile) => {
+    setConfirmAction({ type: 'reset_password', user });
   };
 
   const sendPasswordReset = async (user: UserProfile) => {
@@ -132,15 +174,64 @@ const AdminPanel: React.FC = () => {
     });
     setUpdating(null);
     if (error) {
-      alert('Failed to send reset email: ' + error.message);
+      setUserActionMessage({ type: 'error', text: `Failed to send reset email to ${user.email}: ${error.message}` });
     } else {
-      alert(`Password reset email sent to ${user.email}`);
+      setUserActionMessage({ type: 'success', text: `Password reset email sent to ${user.email}` });
     }
+  };
+
+  const getConfirmTitle = () => {
+    if (!confirmAction) return '';
+    if (confirmAction.type === 'approval') {
+      return confirmAction.nextApproved ? 'Approve User' : 'Revoke Approval';
+    }
+    if (confirmAction.type === 'reset_pin') return 'Reset PIN';
+    return 'Send Password Reset';
+  };
+
+  const getConfirmMessage = () => {
+    if (!confirmAction) return '';
+    if (confirmAction.type === 'approval') {
+      return `${confirmAction.nextApproved ? 'Approve this user for access?' : 'Revoke this user\'s access?'}\n\nEmail: ${confirmAction.user.email}`;
+    }
+    if (confirmAction.type === 'reset_pin') {
+      return `Reset PIN for this user?\n\nEmail: ${confirmAction.user.email}\n\nThey will create a new PIN on next login.`;
+    }
+    return `Send password reset email to this user?\n\nEmail: ${confirmAction.user.email}`;
+  };
+
+  const getConfirmButtonText = () => {
+    if (!confirmAction) return 'Confirm';
+    if (confirmAction.type === 'approval') return confirmAction.nextApproved ? 'Approve' : 'Revoke';
+    if (confirmAction.type === 'reset_pin') return 'Reset PIN';
+    return 'Send Email';
+  };
+
+  const handleConfirmAction = async () => {
+    if (!confirmAction) return;
+
+    if (confirmAction.type === 'approval') {
+      await toggleApproval(confirmAction.user, !!confirmAction.nextApproved);
+      return;
+    }
+
+    if (confirmAction.type === 'reset_pin') {
+      await resetUserPin(confirmAction.user);
+      return;
+    }
+
+    await sendPasswordReset(confirmAction.user);
   };
 
   const pendingCount = users.filter(u => !u.approved).length;
   const approvedCount = users.filter(u => u.approved).length;
   const newFeedbackCount = feedback.filter(f => f.status === 'New').length;
+  const normalizedSearch = userSearch.trim().toLowerCase();
+  const filteredUsers = users.filter(user => {
+    if (!normalizedSearch) return true;
+    const displayName = getDisplayName(user.email).toLowerCase();
+    return user.email.toLowerCase().includes(normalizedSearch) || displayName.includes(normalizedSearch);
+  });
 
   if (loading) {
     return (
@@ -237,11 +328,31 @@ const AdminPanel: React.FC = () => {
             </div>
           )}
 
+          {userActionMessage && (
+            <div className={`mb-4 px-4 py-2 rounded-lg text-sm border ${userActionMessage.type === 'success' ? 'bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800 text-green-700 dark:text-green-300' : 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300'}`}>
+              {userActionMessage.text}
+            </div>
+          )}
+
+          <div className="mb-4 bg-white dark:bg-slate-800 rounded-xl border border-gray-100 dark:border-slate-700 p-3">
+            <label htmlFor="userSearch" className="block text-xs font-medium text-gray-600 dark:text-slate-300 mb-2">
+              Find user by email or name
+            </label>
+            <input
+              id="userSearch"
+              type="text"
+              value={userSearch}
+              onChange={e => setUserSearch(e.target.value)}
+              placeholder="Type email (example@domain.com)"
+              className="w-full px-3 py-2 text-sm rounded-lg border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-400"
+            />
+            <p className="mt-2 text-xs text-gray-500 dark:text-slate-400">Showing {filteredUsers.length} of {users.length} users</p>
+          </div>
+
           <div className="space-y-3">
-            {users.map(user => {
+            {filteredUsers.map(user => {
               const isSelf = user.id === currentUserId;
-              const emailPrefix = user.email?.split('@')[0] || '';
-              const displayName = emailPrefix.replace(/[._-]/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+              const displayName = getDisplayName(user.email);
               const initials = displayName.split(' ').map((w: string) => w[0]).join('').slice(0, 2).toUpperCase() || '?';
               const joinedDate = new Date(user.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
               return (
@@ -249,11 +360,11 @@ const AdminPanel: React.FC = () => {
                   <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold text-white flex-shrink-0 ${user.is_admin ? 'bg-indigo-600' : 'bg-slate-500'}`}>{initials}</div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <p className="text-sm font-semibold text-gray-900 dark:text-white truncate">{displayName}</p>
+                      <p className="text-sm font-semibold text-gray-900 dark:text-white">{displayName}</p>
                       {user.is_admin && <span className="flex items-center gap-1 px-2 py-0.5 bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 text-xs font-medium rounded-full"><Crown className="w-3 h-3" /> Admin</span>}
                       {isSelf && <span className="px-2 py-0.5 bg-gray-100 dark:bg-slate-700 text-gray-500 dark:text-slate-400 text-xs rounded-full">You</span>}
                     </div>
-                    <p className="text-xs text-gray-500 dark:text-slate-400 truncate">{user.email}</p>
+                    <p className="text-sm text-gray-700 dark:text-slate-200 break-all">Email: {user.email}</p>
                     <p className="text-xs text-gray-400 dark:text-slate-500 mt-0.5">Joined {joinedDate}</p>
                   </div>
                   <div className="flex items-center gap-2 flex-shrink-0 flex-wrap justify-end">
@@ -261,13 +372,13 @@ const AdminPanel: React.FC = () => {
                       {user.approved ? 'Approved' : 'Pending'}
                     </span>
                     {!isSelf && (<>
-                      <button onClick={() => toggleApproval(user)} disabled={!!updating} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all disabled:opacity-50 ${user.approved ? 'bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 hover:bg-red-100 border border-red-200 dark:border-red-800' : 'bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400 hover:bg-green-100 border border-green-200 dark:border-green-800'}`}>
+                      <button onClick={() => requestApprovalChange(user)} disabled={!!updating} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all disabled:opacity-50 ${user.approved ? 'bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 hover:bg-red-100 border border-red-200 dark:border-red-800' : 'bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400 hover:bg-green-100 border border-green-200 dark:border-green-800'}`}>
                         {updating === user.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : user.approved ? <><UserX className="w-3.5 h-3.5" /> Revoke</> : <><UserCheck className="w-3.5 h-3.5" /> Approve</>}
                       </button>
-                      <button onClick={() => resetUserPin(user)} disabled={!!updating} title="Clear their PIN — they'll set a new one on next login" className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400 hover:bg-amber-100 border border-amber-200 dark:border-amber-800 transition-all disabled:opacity-50">
+                      <button onClick={() => requestPinReset(user)} disabled={!!updating} title="Clear their PIN — they'll set a new one on next login" className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400 hover:bg-amber-100 border border-amber-200 dark:border-amber-800 transition-all disabled:opacity-50">
                         {updating === user.id + '_pin' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <><KeyRound className="w-3.5 h-3.5" /> Reset PIN</>}
                       </button>
-                      <button onClick={() => sendPasswordReset(user)} disabled={!!updating} title="Send password reset email" className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 border border-indigo-200 dark:border-indigo-800 transition-all disabled:opacity-50">
+                      <button onClick={() => requestPasswordReset(user)} disabled={!!updating} title="Send password reset email" className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 border border-indigo-200 dark:border-indigo-800 transition-all disabled:opacity-50">
                         {updating === user.id + '_pwd' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <><Mail className="w-3.5 h-3.5" /> Reset Password</>}
                       </button>
                     </>)}
@@ -276,6 +387,7 @@ const AdminPanel: React.FC = () => {
               );
             })}
             {users.length === 0 && <div className="text-center py-12 text-gray-400 dark:text-slate-500">No users found</div>}
+            {users.length > 0 && filteredUsers.length === 0 && <div className="text-center py-12 text-gray-400 dark:text-slate-500">No user matches this email or name</div>}
           </div>
         </>
       )}
@@ -339,6 +451,17 @@ const AdminPanel: React.FC = () => {
           )}
         </>
       )}
+
+      <Modal
+        isOpen={!!confirmAction}
+        onClose={() => setConfirmAction(null)}
+        onConfirm={handleConfirmAction}
+        title={getConfirmTitle()}
+        message={getConfirmMessage()}
+        type="confirm"
+        confirmText={getConfirmButtonText()}
+        cancelText="Cancel"
+      />
     </div>
   );
 };
