@@ -1158,31 +1158,28 @@ const JohnWesley: React.FC = () => {
               </div>
 
               <div className="rounded-2xl border border-amber-800/30 bg-black/20 p-4 backdrop-blur-sm">
-                <div className="flex flex-col sm:flex-row gap-2 sm:items-center sm:justify-between">
-                  <p className="text-amber-200/80 text-sm font-medium">Create a WhatsApp Status card from this quote</p>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      onClick={handleShareQuoteStatus}
-                      disabled={quoteStatusBusy}
-                      className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold bg-amber-700 text-amber-50 hover:bg-amber-600 disabled:opacity-60 transition-colors"
-                    >
-                      <Share2 className="w-4 h-4" />
-                      {quoteStatusBusy ? 'Preparing...' : canShareStatusImage ? 'Share Status Card' : 'Share Status Card (Mobile)'}
-                    </button>
-                    <button
-                      onClick={handleDownloadQuoteStatus}
-                      disabled={quoteStatusBusy}
-                      className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold bg-amber-950/40 border border-amber-700/40 text-amber-200 hover:bg-amber-900/40 disabled:opacity-60 transition-colors"
-                    >
-                      <Download className="w-4 h-4" /> Download Image
-                    </button>
-                  </div>
+                <div className="flex flex-wrap gap-2 justify-center sm:justify-end">
+                  <button
+                    onClick={handleShareQuoteStatus}
+                    disabled={quoteStatusBusy}
+                    className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold bg-amber-700 text-amber-50 hover:bg-amber-600 disabled:opacity-60 transition-colors"
+                  >
+                    <Share2 className="w-4 h-4" />
+                    {quoteStatusBusy ? 'Preparing...' : canShareStatusImage ? 'Share Status Card' : 'Share Status Card (Mobile)'}
+                  </button>
+                  <button
+                    onClick={handleDownloadQuoteStatus}
+                    disabled={quoteStatusBusy}
+                    className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold bg-amber-950/40 border border-amber-700/40 text-amber-200 hover:bg-amber-900/40 disabled:opacity-60 transition-colors"
+                  >
+                    <Download className="w-4 h-4" /> Download Image
+                  </button>
                 </div>
                 {quoteStatusNotice && (
-                  <p className="text-xs text-amber-400/90 mt-2">{quoteStatusNotice}</p>
+                  <p className="text-xs text-amber-400/90 mt-2 text-center sm:text-right">{quoteStatusNotice}</p>
                 )}
                 {!quoteStatusNotice && !canShareStatusImage && (
-                  <p className="text-xs text-amber-400/80 mt-2">This browser does not support direct image-file sharing. Use Download Image, then upload to WhatsApp Status.</p>
+                  <p className="text-xs text-amber-400/80 mt-2 text-center sm:text-right">This browser does not support direct image-file sharing. Use Download Image, then upload to WhatsApp Status.</p>
                 )}
               </div>
 
