@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../supabaseClient';
 import { getAuthRedirectUrl } from '../utils/authRedirect';
-import { ShieldCheck, UserCheck, UserX, Loader2, RefreshCw, Crown, Clock, MessageSquare, Bug, Sparkles, MessageCircle, CheckCheck, Circle, KeyRound, Mail, Eye, UserRound, CalendarDays, BadgeCheck } from 'lucide-react';
+import { ShieldCheck, UserCheck, UserX, Loader2, RefreshCw, Crown, Clock, MessageSquare, Bug, Sparkles, MessageCircle, CheckCheck, Circle, KeyRound, Mail, Eye, UserRound, CalendarDays, BadgeCheck, ChevronRight, ChevronDown } from 'lucide-react';
 import Modal from './Modal';
 
 interface UserProfile {
@@ -23,7 +23,7 @@ interface FeedbackItem {
 }
 
 type Tab = 'users' | 'feedback';
-type ConfirmActionType = 'approval' | 'reset_pin' | 'reset_password';
+type ConfirmActionType = 'approval' | 'reset_pin' | 'reset_password' | 'reject';
 
 interface ConfirmAction {
   type: ConfirmActionType;
@@ -59,6 +59,8 @@ const AdminPanel: React.FC = () => {
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
   const [expandedFeedback, setExpandedFeedback] = useState<string | null>(null);
   const [userSearch, setUserSearch] = useState('');
+  const [isApprovedOpen, setIsApprovedOpen] = useState(false);
+  const [isPendingOpen, setIsPendingOpen] = useState(true);
   const [userActionMessage, setUserActionMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
   const [userDetailsView, setUserDetailsView] = useState<UserDetailsView | null>(null);
@@ -133,6 +135,11 @@ const AdminPanel: React.FC = () => {
     setConfirmAction({ type: 'approval', user, nextApproved: !user.approved });
   };
 
+  const requestRejectUser = (user: UserProfile) => {
+    if (user.id === currentUserId || user.approved) return;
+    setConfirmAction({ type: 'reject', user });
+  };
+
   const toggleApproval = async (user: UserProfile, nextApproved: boolean) => {
     setUpdating(user.id);
     const { error } = await supabase
@@ -175,6 +182,26 @@ const AdminPanel: React.FC = () => {
     setConfirmAction({ type: 'reset_password', user });
   };
 
+  const rejectPendingUser = async (user: UserProfile) => {
+    setUpdating(user.id + '_reject');
+    const { error } = await supabase.from('user_profiles').delete().eq('id', user.id);
+    setUpdating(null);
+    if (error) {
+      setUserActionMessage({
+        type: 'error',
+        text: `Failed to reject ${user.email}: ${error.message}`,
+      });
+      return;
+    }
+
+    setUsers(prev => prev.filter(u => u.id !== user.id));
+    setUpdating(null);
+    setUserActionMessage({
+      type: 'success',
+      text: `Rejected ${user.email}`,
+    });
+  };
+
   const sendPasswordReset = async (user: UserProfile) => {
     setUpdating(user.id + '_pwd');
     const { error } = await supabase.auth.resetPasswordForEmail(user.email, {
@@ -193,6 +220,7 @@ const AdminPanel: React.FC = () => {
     if (confirmAction.type === 'approval') {
       return confirmAction.nextApproved ? 'Approve User' : 'Revoke Approval';
     }
+    if (confirmAction.type === 'reject') return 'Reject User';
     if (confirmAction.type === 'reset_pin') return 'Reset PIN';
     return 'Send Password Reset';
   };
@@ -201,6 +229,9 @@ const AdminPanel: React.FC = () => {
     if (!confirmAction) return '';
     if (confirmAction.type === 'approval') {
       return `${confirmAction.nextApproved ? 'Approve this user for access?' : 'Revoke this user\'s access?'}\n\nEmail: ${confirmAction.user.email}`;
+    }
+    if (confirmAction.type === 'reject') {
+      return `Reject this pending user?\n\nEmail: ${confirmAction.user.email}\n\nThis will remove them from the pending approval list.`;
     }
     if (confirmAction.type === 'reset_pin') {
       return `Reset PIN for this user?\n\nEmail: ${confirmAction.user.email}\n\nThey will create a new PIN on next login.`;
@@ -211,6 +242,7 @@ const AdminPanel: React.FC = () => {
   const getConfirmButtonText = () => {
     if (!confirmAction) return 'Confirm';
     if (confirmAction.type === 'approval') return confirmAction.nextApproved ? 'Approve' : 'Revoke';
+    if (confirmAction.type === 'reject') return 'Reject';
     if (confirmAction.type === 'reset_pin') return 'Reset PIN';
     return 'Send Email';
   };
@@ -225,6 +257,11 @@ const AdminPanel: React.FC = () => {
 
     if (confirmAction.type === 'reset_pin') {
       await resetUserPin(confirmAction.user);
+      return;
+    }
+
+    if (confirmAction.type === 'reject') {
+      await rejectPendingUser(confirmAction.user);
       return;
     }
 
@@ -247,6 +284,60 @@ const AdminPanel: React.FC = () => {
     const displayName = getDisplayName(user.email).toLowerCase();
     return user.email.toLowerCase().includes(normalizedSearch) || displayName.includes(normalizedSearch);
   });
+  const filteredApprovedUsers = filteredUsers.filter(user => user.approved);
+  const filteredPendingUsers = filteredUsers.filter(user => !user.approved);
+
+  const renderUserCard = (user: UserProfile) => {
+    const isSelf = user.id === currentUserId;
+    const displayName = getDisplayName(user.email);
+    const initials = displayName.split(' ').map((w: string) => w[0]).join('').slice(0, 2).toUpperCase() || '?';
+    const joinedDate = new Date(user.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+    return (
+      <div key={user.id} className={`group relative p-4 bg-white dark:bg-slate-800/90 rounded-2xl border shadow-sm transition-all hover:shadow-md ${user.approved ? 'border-gray-100 dark:border-slate-700' : 'border-yellow-200 dark:border-yellow-800 bg-yellow-50/50 dark:bg-yellow-900/10'}`}>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+          <div className={`w-11 h-11 rounded-2xl flex items-center justify-center text-sm font-bold text-white flex-shrink-0 ${user.is_admin ? 'bg-indigo-600' : 'bg-slate-500'}`}>{initials}</div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center flex-wrap gap-2">
+              <p className="text-sm font-semibold text-gray-900 dark:text-white">{displayName}</p>
+              {user.is_admin && <span className="flex items-center gap-1 px-2 py-0.5 bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 text-xs font-medium rounded-full"><Crown className="w-3 h-3" /> Admin</span>}
+              {isSelf && <span className="px-2 py-0.5 bg-gray-100 dark:bg-slate-700 text-gray-500 dark:text-slate-400 text-xs rounded-full">You</span>}
+            </div>
+            <p className="text-sm text-gray-700 dark:text-slate-200 break-all mt-0.5">Email: {user.email}</p>
+            <p className="text-xs text-gray-400 dark:text-slate-500 mt-0.5">Joined {joinedDate}</p>
+          </div>
+          <div className="flex items-center gap-2 flex-shrink-0 flex-wrap sm:justify-end">
+            <button
+              onClick={() => openUserDetails(user)}
+              disabled={!!updating}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-50 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-600 border border-slate-200 dark:border-slate-600 transition-all disabled:opacity-50"
+            >
+              <Eye className="w-3.5 h-3.5" /> View
+            </button>
+            <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${user.approved ? 'bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-300' : 'bg-yellow-100 dark:bg-yellow-900/40 text-yellow-700 dark:text-yellow-300'}`}>
+              {user.approved ? 'Approved' : 'Pending'}
+            </span>
+            {!isSelf && (<>
+              <button onClick={() => requestApprovalChange(user)} disabled={!!updating} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all disabled:opacity-50 ${user.approved ? 'bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 hover:bg-red-100 border border-red-200 dark:border-red-800' : 'bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400 hover:bg-green-100 border border-green-200 dark:border-green-800'}`}>
+                {updating === user.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : user.approved ? <><UserX className="w-3.5 h-3.5" /> Revoke</> : <><UserCheck className="w-3.5 h-3.5" /> Approve</>}
+              </button>
+              {!user.approved && (
+                <button onClick={() => requestRejectUser(user)} disabled={!!updating} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 hover:bg-red-100 border border-red-200 dark:border-red-800 transition-all disabled:opacity-50">
+                  {updating === user.id + '_reject' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <><UserX className="w-3.5 h-3.5" /> Reject</>}
+                </button>
+              )}
+              <button onClick={() => requestPinReset(user)} disabled={!!updating} title="Clear their PIN — they'll set a new one on next login" className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400 hover:bg-amber-100 border border-amber-200 dark:border-amber-800 transition-all disabled:opacity-50">
+                {updating === user.id + '_pin' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <><KeyRound className="w-3.5 h-3.5" /> Reset PIN</>}
+              </button>
+              <button onClick={() => requestPasswordReset(user)} disabled={!!updating} title="Send password reset email" className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 border border-indigo-200 dark:border-indigo-800 transition-all disabled:opacity-50">
+                {updating === user.id + '_pwd' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <><Mail className="w-3.5 h-3.5" /> Reset Password</>}
+              </button>
+            </>)}
+          </div>
+        </div>
+      </div>
+    );
+  };
 
   if (loading) {
     return (
@@ -364,52 +455,53 @@ const AdminPanel: React.FC = () => {
             <p className="mt-2 text-xs text-gray-500 dark:text-slate-400">Showing {filteredUsers.length} of {users.length} users</p>
           </div>
 
-          <div className="space-y-3">
-            {filteredUsers.map(user => {
-              const isSelf = user.id === currentUserId;
-              const displayName = getDisplayName(user.email);
-              const initials = displayName.split(' ').map((w: string) => w[0]).join('').slice(0, 2).toUpperCase() || '?';
-              const joinedDate = new Date(user.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-              return (
-                <div key={user.id} className={`group relative p-4 bg-white dark:bg-slate-800/90 rounded-2xl border shadow-sm transition-all hover:shadow-md ${user.approved ? 'border-gray-100 dark:border-slate-700' : 'border-yellow-200 dark:border-yellow-800 bg-yellow-50/50 dark:bg-yellow-900/10'}`}>
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-                    <div className={`w-11 h-11 rounded-2xl flex items-center justify-center text-sm font-bold text-white flex-shrink-0 ${user.is_admin ? 'bg-indigo-600' : 'bg-slate-500'}`}>{initials}</div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center flex-wrap gap-2">
-                        <p className="text-sm font-semibold text-gray-900 dark:text-white">{displayName}</p>
-                        {user.is_admin && <span className="flex items-center gap-1 px-2 py-0.5 bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 text-xs font-medium rounded-full"><Crown className="w-3 h-3" /> Admin</span>}
-                        {isSelf && <span className="px-2 py-0.5 bg-gray-100 dark:bg-slate-700 text-gray-500 dark:text-slate-400 text-xs rounded-full">You</span>}
-                      </div>
-                      <p className="text-sm text-gray-700 dark:text-slate-200 break-all mt-0.5">Email: {user.email}</p>
-                      <p className="text-xs text-gray-400 dark:text-slate-500 mt-0.5">Joined {joinedDate}</p>
-                    </div>
-                    <div className="flex items-center gap-2 flex-shrink-0 flex-wrap sm:justify-end">
-                      <button
-                        onClick={() => openUserDetails(user)}
-                        disabled={!!updating}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-50 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-600 border border-slate-200 dark:border-slate-600 transition-all disabled:opacity-50"
-                      >
-                        <Eye className="w-3.5 h-3.5" /> View
-                      </button>
-                      <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${user.approved ? 'bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-300' : 'bg-yellow-100 dark:bg-yellow-900/40 text-yellow-700 dark:text-yellow-300'}`}>
-                        {user.approved ? 'Approved' : 'Pending'}
-                      </span>
-                      {!isSelf && (<>
-                        <button onClick={() => requestApprovalChange(user)} disabled={!!updating} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all disabled:opacity-50 ${user.approved ? 'bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 hover:bg-red-100 border border-red-200 dark:border-red-800' : 'bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400 hover:bg-green-100 border border-green-200 dark:border-green-800'}`}>
-                          {updating === user.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : user.approved ? <><UserX className="w-3.5 h-3.5" /> Revoke</> : <><UserCheck className="w-3.5 h-3.5" /> Approve</>}
-                        </button>
-                        <button onClick={() => requestPinReset(user)} disabled={!!updating} title="Clear their PIN — they'll set a new one on next login" className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400 hover:bg-amber-100 border border-amber-200 dark:border-amber-800 transition-all disabled:opacity-50">
-                          {updating === user.id + '_pin' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <><KeyRound className="w-3.5 h-3.5" /> Reset PIN</>}
-                        </button>
-                        <button onClick={() => requestPasswordReset(user)} disabled={!!updating} title="Send password reset email" className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 border border-indigo-200 dark:border-indigo-800 transition-all disabled:opacity-50">
-                          {updating === user.id + '_pwd' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <><Mail className="w-3.5 h-3.5" /> Reset Password</>}
-                        </button>
-                      </>)}
-                    </div>
-                  </div>
+          <div className="space-y-4">
+            <div className="rounded-2xl border border-emerald-200/70 dark:border-emerald-900/40 bg-gradient-to-br from-emerald-50/70 to-white dark:from-emerald-950/30 dark:to-slate-900 shadow-sm overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setIsApprovedOpen(prev => !prev)}
+                className="w-full px-4 py-3 flex items-center justify-between text-left"
+              >
+                <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300">
+                  {isApprovedOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                  <span className="font-semibold text-sm">Approved</span>
                 </div>
-              );
-            })}
+                <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">
+                  {filteredApprovedUsers.length}
+                </span>
+              </button>
+              {isApprovedOpen && (
+                <div className="px-3 pb-3 space-y-3">
+                  {filteredApprovedUsers.length > 0
+                    ? filteredApprovedUsers.map(renderUserCard)
+                    : <div className="text-center py-6 text-sm text-gray-400 dark:text-slate-500">No approved users in this view</div>}
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-2xl border border-amber-200/70 dark:border-amber-900/40 bg-gradient-to-br from-amber-50/70 to-white dark:from-amber-950/30 dark:to-slate-900 shadow-sm overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setIsPendingOpen(prev => !prev)}
+                className="w-full px-4 py-3 flex items-center justify-between text-left"
+              >
+                <div className="flex items-center gap-2 text-amber-700 dark:text-amber-300">
+                  {isPendingOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                  <span className="font-semibold text-sm">Pending Approval</span>
+                </div>
+                <span className="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 text-xs font-semibold">
+                  {filteredPendingUsers.length}
+                </span>
+              </button>
+              {isPendingOpen && (
+                <div className="px-3 pb-3 space-y-3">
+                  {filteredPendingUsers.length > 0
+                    ? filteredPendingUsers.map(renderUserCard)
+                    : <div className="text-center py-6 text-sm text-gray-400 dark:text-slate-500">No pending users in this view</div>}
+                </div>
+              )}
+            </div>
+
             {users.length === 0 && <div className="text-center py-12 text-gray-400 dark:text-slate-500">No users found</div>}
             {users.length > 0 && filteredUsers.length === 0 && <div className="text-center py-12 text-gray-400 dark:text-slate-500">No user matches this email or name</div>}
           </div>
