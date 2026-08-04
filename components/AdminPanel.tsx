@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../supabaseClient';
+import { getAuthRedirectUrl } from '../utils/authRedirect';
 import { ShieldCheck, UserCheck, UserX, Loader2, RefreshCw, Crown, Clock, MessageSquare, Bug, Sparkles, MessageCircle, CheckCheck, Circle, KeyRound, Mail, Eye, UserRound, CalendarDays, BadgeCheck } from 'lucide-react';
 import Modal from './Modal';
 
@@ -61,6 +62,7 @@ const AdminPanel: React.FC = () => {
   const [userActionMessage, setUserActionMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
   const [userDetailsView, setUserDetailsView] = useState<UserDetailsView | null>(null);
+  const redirectTo = getAuthRedirectUrl();
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user } }) => {
@@ -176,7 +178,7 @@ const AdminPanel: React.FC = () => {
   const sendPasswordReset = async (user: UserProfile) => {
     setUpdating(user.id + '_pwd');
     const { error } = await supabase.auth.resetPasswordForEmail(user.email, {
-      redirectTo: window.location.origin + '/Ministry-Manager/',
+      redirectTo,
     });
     setUpdating(null);
     if (error) {

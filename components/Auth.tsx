@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { supabase } from '../supabaseClient';
+import { getAuthRedirectUrl } from '../utils/authRedirect';
 import { Mail, Lock, Loader2, Eye, EyeOff, ShieldCheck, BookOpen } from 'lucide-react';
 
 type Mode = 'signin' | 'signup' | 'forgot';
@@ -11,6 +12,7 @@ const Auth: React.FC = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [message, setMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const redirectTo = getAuthRedirectUrl();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -19,16 +21,25 @@ const Auth: React.FC = () => {
 
     try {
       if (mode === 'signup') {
-        const { error } = await supabase.auth.signUp({ email, password });
+        const { error } = await supabase.auth.signUp({
+          email,
+          password,
+          options: {
+            emailRedirectTo: redirectTo,
+          },
+        });
         if (error) throw error;
-        setMessage({ text: 'Account created! Check your email to confirm, then sign in.', type: 'success' });
+        setMessage({
+          text: 'Account created! Check your email to confirm. After confirmation, you will see the waiting-for-approval page until an admin approves your access.',
+          type: 'success',
+        });
         setMode('signin');
       } else if (mode === 'signin') {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
       } else if (mode === 'forgot') {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
-          redirectTo: window.location.origin + '/Ministry-Manager/',
+          redirectTo,
         });
         if (error) throw error;
         setMessage({ text: 'Password reset email sent! Check your inbox.', type: 'success' });

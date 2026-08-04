@@ -31,6 +31,8 @@ jobs:
         run: npm ci
 
       - name: Build
+        env:
+          VITE_AUTH_REDIRECT_URL: https://charleskcoffie-a11y.github.io/Ministry-Manager/
         run: npm run build
 
       - name: Setup Pages
