@@ -6,11 +6,13 @@ import {
   ChevronLeft,
   ChevronRight,
   Church,
+  Download,
   Loader2,
   Music,
   Quote,
   Scroll,
   Search,
+  Share2,
 } from 'lucide-react';
 import localWesleyQuotes from '../public/wesley/quotes.json';
 import localWesleyHymnStories from '../public/wesley/hymn_stories.json';
@@ -56,6 +58,16 @@ const THEME_COLORS: Record<string, string> = {
 
 const themeClass = (theme: string) => THEME_COLORS[theme] || 'bg-gray-100 text-gray-600';
 
+const THEME_TINTS: Record<string, { chip: string; accent: string }> = {
+  Discipleship: { chip: '#d6d3d1', accent: '#78716c' },
+  Faith: { chip: '#fef3c7', accent: '#b45309' },
+  Holiness: { chip: '#ede9fe', accent: '#6d28d9' },
+  Love: { chip: '#ffe4e6', accent: '#be123c' },
+  Mission: { chip: '#dbeafe', accent: '#1d4ed8' },
+  Stewardship: { chip: '#dcfce7', accent: '#15803d' },
+  Zeal: { chip: '#ffedd5', accent: '#c2410c' },
+};
+
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 const getLocalDayNumber = (date: Date = new Date()) =>
   Math.floor(new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime() / DAY_IN_MS);
@@ -67,6 +79,158 @@ const getDailyQuoteIndex = (total: number, date: Date = new Date()) => {
 
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const normalizeWhitespace = (value: string) => value.replace(/\s+/gu, ' ').trim();
+
+const wrapCanvasText = (ctx: CanvasRenderingContext2D, text: string, maxWidth: number) => {
+  const words = text.split(/\s+/u).filter(Boolean);
+  const lines: string[] = [];
+  let current = '';
+
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      current = candidate;
+      continue;
+    }
+
+    if (current) {
+      lines.push(current);
+      current = word;
+    } else {
+      lines.push(word);
+    }
+  }
+
+  if (current) {
+    lines.push(current);
+  }
+
+  return lines;
+};
+
+const drawRoundedRect = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number
+) => {
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + width - radius, y);
+  ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+  ctx.lineTo(x + width, y + height - radius);
+  ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+  ctx.lineTo(x + radius, y + height);
+  ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+};
+
+const createQuoteStatusImageBlob = async (quote: WesleyQuoteRecord) => {
+  const width = 1080;
+  const maxHeight = 1500;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = maxHeight;
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const gradient = ctx.createLinearGradient(0, 0, width, maxHeight);
+  gradient.addColorStop(0, '#2b130a');
+  gradient.addColorStop(0.5, '#5c2a12');
+  gradient.addColorStop(1, '#7a3414');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, width, maxHeight);
+
+  ctx.globalAlpha = 0.15;
+  ctx.fillStyle = '#fbbf24';
+  ctx.beginPath();
+  ctx.arc(160, 220, 170, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(930, 330, 220, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(900, 1320, 240, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  const safeTheme = quote.theme || 'Faith';
+  const themeTint = THEME_TINTS[safeTheme] || { chip: '#f3f4f6', accent: '#4b5563' };
+
+  drawRoundedRect(ctx, 90, 90, 280, 64, 32);
+  ctx.fillStyle = themeTint.chip;
+  ctx.fill();
+  ctx.fillStyle = themeTint.accent;
+  ctx.font = '600 30px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(safeTheme, 230, 122);
+
+  ctx.fillStyle = 'rgba(251, 191, 36, 0.25)';
+  ctx.font = '700 180px Georgia, serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText('"', 90, 360);
+
+  const textMaxWidth = width - 200;
+  let fontSize = 68;
+  let lineHeight = 84;
+  let lines: string[] = [];
+  const normalizedQuote = normalizeWhitespace(quote.quote);
+
+  while (fontSize >= 48) {
+    ctx.font = `italic 500 ${fontSize}px Georgia, serif`;
+    lines = wrapCanvasText(ctx, normalizedQuote, textMaxWidth);
+    lineHeight = Math.round(fontSize * 1.25);
+    if (lines.length <= 9) break;
+    fontSize -= 4;
+  }
+
+  ctx.fillStyle = '#fef3c7';
+  ctx.font = `italic 500 ${fontSize}px Georgia, serif`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+
+  let y = 350;
+  for (const line of lines.slice(0, 12)) {
+    ctx.fillText(line, 100, y);
+    y += lineHeight;
+  }
+
+  y += 36;
+  ctx.fillStyle = '#fbbf24';
+  ctx.font = '600 42px Georgia, serif';
+  ctx.fillText('- John Wesley', 100, y);
+
+  const contentBottom = y + 90;
+  const finalHeight = Math.max(980, Math.min(maxHeight, contentBottom));
+
+  const croppedCanvas = document.createElement('canvas');
+  croppedCanvas.width = width;
+  croppedCanvas.height = finalHeight;
+  const croppedContext = croppedCanvas.getContext('2d');
+  if (!croppedContext) return null;
+  croppedContext.drawImage(canvas, 0, 0, width, finalHeight, 0, 0, width, finalHeight);
+
+  return new Promise<Blob | null>((resolve) => {
+    croppedCanvas.toBlob((blob) => resolve(blob), 'image/png', 1);
+  });
+};
+
+const downloadBlob = (blob: Blob, filename: string) => {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
 
 const normalizeSermonText = (sermon: WesleySermonRecord) => {
   let text = sermon.text;
@@ -354,6 +518,19 @@ const JohnWesley: React.FC = () => {
   const [quotes] = useState<WesleyQuoteRecord[]>(BUNDLED_WESLEY_QUOTES);
   const [quoteQuery, setQuoteQuery] = useState('');
   const [quoteIdx, setQuoteIdx] = useState(() => getDailyQuoteIndex(BUNDLED_WESLEY_QUOTES.length));
+  const [quoteStatusBusy, setQuoteStatusBusy] = useState(false);
+  const [quoteStatusNotice, setQuoteStatusNotice] = useState('');
+
+  const canShareStatusImage = (() => {
+    if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') return false;
+    if (typeof navigator.canShare !== 'function') return true;
+    try {
+      const probeFile = new File(['x'], 'share-test.txt', { type: 'text/plain' });
+      return navigator.canShare({ files: [probeFile] });
+    } catch {
+      return false;
+    }
+  })();
 
   const [diaryEntries, setDiaryEntries] = useState<WesleyDiaryRecord[]>([]);
   const [diaryLoading, setDiaryLoading] = useState(false);
@@ -421,6 +598,74 @@ const JohnWesley: React.FC = () => {
   }, [filteredQuotes.length, quoteIdx]);
 
   const activeQuote = filteredQuotes[quoteIdx] ?? null;
+
+  const handleDownloadQuoteStatus = async () => {
+    if (!activeQuote || quoteStatusBusy) return;
+    setQuoteStatusBusy(true);
+    setQuoteStatusNotice('');
+
+    try {
+      const blob = await createQuoteStatusImageBlob(activeQuote);
+      if (!blob) {
+        setQuoteStatusNotice('Could not create status image right now.');
+        return;
+      }
+
+      const dateToken = new Date().toISOString().slice(0, 10);
+      downloadBlob(blob, `wesley-status-${dateToken}.png`);
+      setQuoteStatusNotice('Status image downloaded. Upload it to WhatsApp Status.');
+    } catch {
+      setQuoteStatusNotice('Could not create status image right now.');
+    } finally {
+      setQuoteStatusBusy(false);
+    }
+  };
+
+  const handleShareQuoteStatus = async () => {
+    if (!activeQuote || quoteStatusBusy) return;
+    setQuoteStatusBusy(true);
+    setQuoteStatusNotice('');
+
+    try {
+      const blob = await createQuoteStatusImageBlob(activeQuote);
+      if (!blob) {
+        setQuoteStatusNotice('Could not create status image right now.');
+        return;
+      }
+
+      const dateToken = new Date().toISOString().slice(0, 10);
+      const file = new File([blob], `wesley-status-${dateToken}.png`, { type: 'image/png' });
+
+      if (navigator.share && (typeof navigator.canShare !== 'function' || navigator.canShare({ files: [file] }))) {
+        await navigator.share({
+          title: 'John Wesley Quote',
+          text: 'Share to WhatsApp Status',
+          files: [file],
+        });
+        setQuoteStatusNotice('Opened share sheet. Choose WhatsApp and post to Status.');
+      } else {
+        downloadBlob(blob, file.name);
+        setQuoteStatusNotice('This browser cannot share image files directly. Image downloaded for manual WhatsApp Status upload.');
+      }
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') {
+        setQuoteStatusNotice('Share canceled.');
+      } else {
+        setQuoteStatusNotice('Could not open share sheet. Image downloaded instead.');
+        try {
+          const fallbackBlob = await createQuoteStatusImageBlob(activeQuote);
+          if (fallbackBlob) {
+            const dateToken = new Date().toISOString().slice(0, 10);
+            downloadBlob(fallbackBlob, `wesley-status-${dateToken}.png`);
+          }
+        } catch {
+          // Best effort fallback only.
+        }
+      }
+    } finally {
+      setQuoteStatusBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (activeTab !== 'sermons' || sermonsLoaded) return;
@@ -910,6 +1155,35 @@ const JohnWesley: React.FC = () => {
                     <ChevronRight className="w-4 h-4" />
                   </button>
                 </div>
+              </div>
+
+              <div className="rounded-2xl border border-amber-800/30 bg-black/20 p-4 backdrop-blur-sm">
+                <div className="flex flex-col sm:flex-row gap-2 sm:items-center sm:justify-between">
+                  <p className="text-amber-200/80 text-sm font-medium">Create a WhatsApp Status card from this quote</p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      onClick={handleShareQuoteStatus}
+                      disabled={quoteStatusBusy}
+                      className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold bg-amber-700 text-amber-50 hover:bg-amber-600 disabled:opacity-60 transition-colors"
+                    >
+                      <Share2 className="w-4 h-4" />
+                      {quoteStatusBusy ? 'Preparing...' : canShareStatusImage ? 'Share Status Card' : 'Share Status Card (Mobile)'}
+                    </button>
+                    <button
+                      onClick={handleDownloadQuoteStatus}
+                      disabled={quoteStatusBusy}
+                      className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold bg-amber-950/40 border border-amber-700/40 text-amber-200 hover:bg-amber-900/40 disabled:opacity-60 transition-colors"
+                    >
+                      <Download className="w-4 h-4" /> Download Image
+                    </button>
+                  </div>
+                </div>
+                {quoteStatusNotice && (
+                  <p className="text-xs text-amber-400/90 mt-2">{quoteStatusNotice}</p>
+                )}
+                {!quoteStatusNotice && !canShareStatusImage && (
+                  <p className="text-xs text-amber-400/80 mt-2">This browser does not support direct image-file sharing. Use Download Image, then upload to WhatsApp Status.</p>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
