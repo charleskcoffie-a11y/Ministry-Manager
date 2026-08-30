@@ -5,6 +5,7 @@ create table if not exists public.user_profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   email text,
   approved boolean not null default false,
+  notifications_enabled boolean not null default true,
   created_at timestamptz not null default now()
 );
 
@@ -21,8 +22,8 @@ create policy "Users can read own profile"
 create or replace function public.handle_new_user()
 returns trigger as $$
 begin
-  insert into public.user_profiles (id, email, approved)
-  values (new.id, new.email, false);
+  insert into public.user_profiles (id, email, approved, notifications_enabled)
+  values (new.id, new.email, false, true);
   return new;
 end;
 $$ language plpgsql security definer;

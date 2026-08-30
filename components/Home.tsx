@@ -246,6 +246,7 @@ const getSeasonForDate = (date: Date): LiturgicalSeason => {
 const Home: React.FC = () => {
   const [recentTasks, setRecentTasks] = useState<Task[]>([]);
   const [upcomingDiary, setUpcomingDiary] = useState<DiaryEntry[]>([]);
+  const [notificationsEnabled, setNotificationsEnabled] = useState<boolean>(true);
   const [notifPermission, setNotifPermission] = useState<NotificationPermission>(
     typeof Notification !== 'undefined' ? Notification.permission : 'denied'
   );
@@ -271,12 +272,53 @@ const Home: React.FC = () => {
 
 
   useEffect(() => {
+    void loadNotificationPreference();
     fetchRecentTasks();
     fetchDailyStandingOrder();
     fetchUpcomingDiary();
     setCurrentSeason(getSeasonForDate(new Date()));
     loadVerse();
   }, []);
+
+  useEffect(() => {
+    const handlePreferenceChange = (event: Event) => {
+      const detail = (event as CustomEvent<{ enabled?: boolean }>).detail;
+      if (typeof detail?.enabled === 'boolean') {
+        setNotificationsEnabled(detail.enabled);
+      }
+    };
+
+    window.addEventListener('notificationPreferenceChanged', handlePreferenceChange);
+    return () => window.removeEventListener('notificationPreferenceChanged', handlePreferenceChange);
+  }, []);
+
+  const loadNotificationPreference = async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        const stored = localStorage.getItem('notifications_enabled');
+        if (stored !== null) setNotificationsEnabled(stored === 'true');
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from('user_profiles')
+        .select('notifications_enabled')
+        .eq('id', user.id)
+        .maybeSingle();
+
+      if (!error && data && typeof data.notifications_enabled === 'boolean') {
+        setNotificationsEnabled(data.notifications_enabled);
+        localStorage.setItem('notifications_enabled', String(data.notifications_enabled));
+        return;
+      }
+
+      const stored = localStorage.getItem('notifications_enabled');
+      if (stored !== null) setNotificationsEnabled(stored === 'true');
+    } catch (error) {
+      console.warn('Could not load notification preference:', error);
+    }
+  };
 
   const loadVerse = async () => {
     setVerseLoading(true);
@@ -382,6 +424,7 @@ const Home: React.FC = () => {
   };
 
   const fireNotifications = (items: DiaryEntry[], todayStr: string) => {
+    if (!notificationsEnabled) return;
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
     const sessionKey = 'diary-notified-' + todayStr;
     const alreadyNotified = new Set<string>(JSON.parse(sessionStorage.getItem(sessionKey) || '[]'));
@@ -406,6 +449,16 @@ const Home: React.FC = () => {
     const perm = await Notification.requestPermission();
     setNotifPermission(perm);
     if (perm === 'granted') {
+      setNotificationsEnabled(true);
+      localStorage.setItem('notifications_enabled', 'true');
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        await supabase
+          .from('user_profiles')
+          .update({ notifications_enabled: true })
+          .eq('id', user.id);
+      }
+      window.dispatchEvent(new CustomEvent('notificationPreferenceChanged', { detail: { enabled: true } }));
       const todayStr = new Date().toISOString().split('T')[0];
       fireNotifications(upcomingDiary, todayStr);
     }
@@ -571,48 +624,43 @@ const Home: React.FC = () => {
       <div className="relative z-10 space-y-6 md:space-y-8 animate-fade-in">
       
       {/* 1. Hero Banner */}
-    <div className="relative overflow-hidden rounded-2xl md:rounded-3xl bg-gradient-to-br from-indigo-600 via-purple-600 to-pink-600 text-white shadow-2xl border border-white/20">
-        {/* Animated Background Elements */}
-        <div className="absolute inset-0 bg-gradient-to-tr from-blue-500/20 via-purple-500/20 to-pink-500/20 animate-pulse"></div>
-        <div className="absolute top-0 left-0 w-40 h-40 bg-white/10 rounded-full -translate-x-1/2 -translate-y-1/2 blur-3xl"></div>
-        <div className="absolute bottom-0 right-0 w-40 h-40 bg-white/10 rounded-full translate-x-1/2 translate-y-1/2 blur-3xl"></div>
+      <div className="relative overflow-hidden rounded-3xl md:rounded-[2rem] bg-gradient-to-br from-indigo-700 via-violet-700 to-pink-600 text-white shadow-[0_18px_48px_rgba(99,102,241,0.28)] border border-white/20 md:min-h-[180px]">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,_rgba(255,255,255,0.18),transparent_35%),radial-gradient(circle_at_bottom_right,_rgba(255,255,255,0.12),transparent_30%)]"></div>
+        <div className="absolute -top-14 left-6 h-32 w-32 rounded-full bg-white/10 blur-3xl"></div>
+        <div className="absolute right-0 bottom-0 h-28 w-28 rounded-full bg-pink-300/15 blur-3xl"></div>
 
-        <div className="relative z-10 px-4 py-5 md:px-10 md:py-7 flex flex-col items-center text-center md:items-start md:text-left">
-           {/* Badge */}
-           <div className="inline-flex items-center gap-2 px-3 py-1 md:px-4 md:py-1.5 rounded-full bg-white/20 border border-white/30 text-white text-[10px] md:text-xs font-bold uppercase tracking-widest shadow-lg mb-3 md:mb-4 backdrop-blur-md">
-              <Crown className="w-3 h-3 md:w-4 md:h-4" /> 
+        <div className="relative z-10 px-3 py-3 md:px-8 md:py-5 flex flex-col items-center text-center md:items-start md:text-left md:justify-center min-h-[96px] md:min-h-[180px]">
+           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 md:px-3 md:py-1 rounded-full bg-white/15 border border-white/25 text-white text-[8px] md:text-[10px] font-bold uppercase tracking-[0.18em] shadow-lg mb-2 md:mb-3 backdrop-blur-md">
+              <Crown className="w-3 h-3 md:w-4 md:h-4" />
               Pastoral Workspace
            </div>
 
-           {/* Title */}
-           <h1 className="text-2xl md:text-5xl font-serif font-black leading-tight mb-2 md:mb-3 tracking-tight text-white drop-shadow-2xl">
-              Ministry <br className="md:hidden" />
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-yellow-200 to-amber-200 animate-pulse">
-                 Suite
-              </span>
-           </h1>
+           <div className="w-full md:max-w-xl">
+             <h1 className="text-[1.4rem] leading-[1] md:text-4xl font-serif font-black mb-1 md:mb-2 tracking-tight text-white drop-shadow-2xl">
+                Ministry <br className="md:hidden" />
+                <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-yellow-200 to-amber-200 animate-pulse">
+                   Suite
+                </span>
+             </h1>
 
-           {/* Subtitle */}
-           <p className="text-xs md:text-lg text-white/90 font-light max-w-2xl leading-relaxed mb-4 md:mb-5 drop-shadow-lg">
-              Empowering Kingdom growth through vision, purpose, and organized leadership.
-           </p>
+             <p className="text-[0.65rem] md:text-base text-white/90 font-light max-w-lg leading-snug mb-2 md:mb-3 drop-shadow-lg">
+                Empowering Kingdom growth through vision, purpose, and organized leadership.
+             </p>
+           </div>
 
-           {/* Buttons */}
-           <div className="flex flex-wrap gap-2 md:gap-3 justify-center md:justify-start w-full md:w-auto">
-              <Link to="/reminders" className="group flex-1 md:flex-none relative px-5 py-2 md:px-8 md:py-3 bg-white text-indigo-950 rounded-full font-bold text-sm md:text-base shadow-2xl hover:shadow-[0_0_40px_rgba(255,255,255,0.5)] transition-all duration-300 hover:-translate-y-1 hover:scale-105 flex items-center justify-center gap-2 overflow-hidden">
+           <div className="flex w-full max-w-[18rem] gap-2 md:max-w-none md:w-auto md:gap-3 justify-center md:justify-start">
+              <Link to="/reminders" className="group flex-1 md:flex-none relative px-3 py-2 md:px-6 md:py-2.5 bg-white text-indigo-950 rounded-full font-bold text-[11px] md:text-sm shadow-[0_12px_30px_rgba(255,255,255,0.25)] hover:-translate-y-0.5 transition-all duration-300 flex items-center justify-center gap-1.5 overflow-hidden">
                   <span className="relative z-10">Reminders</span>
-                  <ArrowRight className="w-4 h-4 relative z-10 group-hover:translate-x-2 transition-transform duration-300" />
-                  <div className="absolute inset-0 bg-gradient-to-r from-indigo-50 to-purple-50 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
+                  <ArrowRight className="w-3.5 h-3.5 relative z-10 group-hover:translate-x-1 transition-transform duration-300" />
               </Link>
-              <Link to="/sermons" className="flex-1 md:flex-none px-5 py-2 md:px-8 md:py-3 bg-white/20 border-2 border-white/40 text-white rounded-full font-bold text-sm md:text-base hover:bg-white/30 transition-all duration-300 hover:scale-105 flex items-center justify-center gap-2 backdrop-blur-md hover:border-white/60 shadow-lg">
-                  <Scroll className="w-4 h-4" />
+              <Link to="/sermons" className="flex-1 md:flex-none px-3 py-2 md:px-6 md:py-2.5 bg-white/10 border border-white/30 text-white rounded-full font-bold text-[11px] md:text-sm hover:bg-white/15 transition-all duration-300 flex items-center justify-center gap-1.5 backdrop-blur-md">
+                  <Scroll className="w-3.5 h-3.5" />
                   Sermons
               </Link>
            </div>
 
-           {/* Verse */}
-           <div className="mt-5 pt-4 border-t border-white/20 w-full md:w-auto hidden md:block">
-              <p className="text-sm md:text-base font-serif italic text-white/80 flex items-center justify-center md:justify-start gap-2">
+           <div className="mt-2 pt-2 border-t border-white/20 w-full md:w-auto hidden md:block">
+              <p className="text-xs md:text-sm font-serif italic text-white/80 flex items-center justify-center md:justify-start gap-2">
                  <Sparkles className="w-4 h-4 text-amber-300" />
                  "Therefore encourage one another and build each other up." — 1 Thessalonians 5:11
               </p>
@@ -648,37 +696,54 @@ const Home: React.FC = () => {
 
             {/* Quick Links Grid - Modern & Interactive */}
             <div>
-                <h2 className="text-xl md:text-3xl font-bold text-gray-800 mb-4 md:mb-6 px-1 md:px-2 flex items-center gap-2">
-                    Quick Access
-                    <span className="ml-2 text-xs font-semibold text-primary bg-primary/10 px-2 py-1 rounded-full animate-pulse">New Look!</span>
-                </h2>
-                <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 md:gap-6">
+                <div className="mb-4 md:mb-5 flex items-center justify-between px-1 md:px-2">
+                    <div className="flex items-center gap-2.5">
+                        <div className="h-2.5 w-2.5 rounded-full bg-gradient-to-r from-emerald-400 to-cyan-500 shadow-sm" />
+                        <h2 className="text-xl md:text-3xl font-black text-gray-800">
+                            Quick Access
+                        </h2>
+                    </div>
+                    <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[10px] md:text-xs font-semibold text-indigo-700 shadow-sm">
+                        Dashboard
+                    </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                     {[
                         {
                             to: "/tasks",
                             icon: CheckCircle2,
                             color: "green",
                             title: "Tasks",
-                            desc: "Track to-do list & ministry duties.",
-                            tooltip: "Your ministry to-dos and duties."
+                            desc: "Track duties & ministry work.",
+                            tooltip: "Your ministry to-dos and duties.",
+                            cardGlow: "from-emerald-100 via-white to-emerald-50",
+                            iconBg: "from-emerald-500 to-green-500",
+                            iconText: "text-emerald-600"
                         },
                         {
                             to: "/standing-orders",
                             icon: BookOpen,
                             color: "purple",
                             title: "Constitution",
-                            desc: "Standing orders & policies.",
-                            tooltip: "Church constitution and policies."
+                            desc: "Standing orders & policy guides.",
+                            tooltip: "Church constitution and policies.",
+                            cardGlow: "from-violet-100 via-white to-purple-50",
+                            iconBg: "from-violet-500 to-purple-500",
+                            iconText: "text-violet-600"
                         },
                         {
                             to: "/ideas",
                             icon: Lightbulb,
                             color: "yellow",
                             title: "Ideas",
-                            desc: "Journal thoughts & sermons.",
-                            tooltip: "Sermon and idea journal."
+                            desc: "Journal sermons & reflections.",
+                            tooltip: "Sermon and idea journal.",
+                            cardGlow: "from-amber-100 via-white to-yellow-50",
+                            iconBg: "from-amber-400 to-yellow-500",
+                            iconText: "text-amber-600"
                         }
-                    ].map((item, idx) => {
+                    ].map((item) => {
                         const [favorites, setFavorites] = React.useState(() => {
                             const saved = localStorage.getItem('quick-favorites');
                             return saved ? JSON.parse(saved) : [];
@@ -697,31 +762,43 @@ const Home: React.FC = () => {
                             <Link
                                 key={item.to}
                                 to={item.to}
-                                className={`group relative bg-white p-4 md:p-8 rounded-xl md:rounded-2xl shadow-sm border border-gray-100 hover:shadow-xl hover:border-${item.color}-400/40 transition-all duration-300 overflow-visible focus:outline-none focus:ring-2 focus:ring-${item.color}-400`}
+                                className={`group relative overflow-hidden rounded-[28px] border border-slate-200/80 bg-gradient-to-br ${item.cardGlow} p-4 md:p-5 shadow-[0_14px_30px_rgba(15,23,42,0.08)] hover:-translate-y-1 hover:shadow-[0_22px_45px_rgba(99,102,241,0.18)] transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-indigo-200`}
                                 tabIndex={0}
                                 aria-label={item.title}
                                 title={item.tooltip}
                             >
-                                {/* Favorite Star */}
+                                <div className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-slate-900/10 via-white/40 to-transparent" />
                                 <button
-                                    className={`absolute top-2 right-2 z-10 p-1 rounded-full bg-white/80 hover:bg-${item.color}-100 border border-${item.color}-200 shadow transition-colors`}
+                                    className="absolute right-3 top-3 z-10 rounded-full border border-slate-200 bg-white/90 p-1.5 shadow-sm transition hover:bg-white"
                                     onClick={handleFav}
                                     aria-label={isFav ? `Unpin ${item.title}` : `Pin ${item.title}`}
                                     tabIndex={0}
                                     type="button"
                                 >
-                                    <Star className={`w-5 h-5 ${isFav ? `text-${item.color}-500 fill-${item.color}-400` : 'text-gray-300'} transition-all`} />
+                                    <Star className={`h-4 w-4 ${isFav ? `fill-amber-400 text-amber-400` : 'text-slate-300'} transition-all`} />
                                 </button>
-                                {/* Icon with animation */}
-                                <div className={`w-10 h-10 md:w-14 md:h-14 bg-${item.color}-50 rounded-lg flex items-center justify-center mb-3 md:mb-6 group-hover:bg-${item.color}-600 transition-colors group-hover:scale-110 group-hover:rotate-3 duration-300`}
-                                    style={{ transition: 'transform 0.3s' }}
-                                >
-                                    <Icon className={`w-5 h-5 md:w-8 md:h-8 text-${item.color}-600 group-hover:text-white transition-colors group-hover:animate-bounce`} />
+
+                                <div className="relative z-10 mt-1 flex items-center justify-between gap-3">
+                                    <div className={`flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br ${item.iconBg} shadow-inner shadow-white/30`}>
+                                        <Icon className="h-5 w-5 text-white" />
+                                    </div>
                                 </div>
-                                <h3 className={`text-base md:text-2xl font-bold text-gray-800 mb-1 md:mb-2 group-hover:text-${item.color}-600 transition-colors`}>{item.title}</h3>
-                                <p className="text-gray-500 text-xs md:text-lg line-clamp-2">{item.desc}</p>
-                                {/* Tooltip */}
-                                <span className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-full mb-2 opacity-0 group-hover:opacity-100 bg-gray-900 text-white text-xs rounded px-2 py-1 transition-opacity z-20 whitespace-nowrap shadow-lg">{item.tooltip}</span>
+
+                                <div className="relative z-10 mt-5">
+                                    <h3 className="text-[1.05rem] md:text-[1.45rem] font-black tracking-tight text-slate-800">
+                                        {item.title}
+                                    </h3>
+                                    <p className="mt-1.5 text-[0.72rem] md:text-sm leading-relaxed text-slate-600">
+                                        {item.desc}
+                                    </p>
+                                </div>
+
+                                <div className="relative z-10 mt-5 flex items-center justify-between text-[11px] md:text-xs font-semibold text-slate-600">
+                                    <span>Open</span>
+                                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/80 shadow-sm border border-slate-200 group-hover:translate-x-1 transition-transform">
+                                        <ArrowRight className="h-3.5 w-3.5" />
+                                    </span>
+                                </div>
                             </Link>
                         );
                     })}
@@ -733,7 +810,7 @@ const Home: React.FC = () => {
         <div className="space-y-6 md:space-y-8">
              
              {/* 0. Notification permission banner */}
-             {notifPermission === 'default' && upcomingDiary.length > 0 && (
+             {!notificationsEnabled && notifPermission === 'default' && upcomingDiary.length > 0 && (
                <div className="flex items-center justify-between gap-3 bg-indigo-50 border border-indigo-200 rounded-2xl px-5 py-3">
                  <div className="flex items-center gap-2 text-sm text-indigo-700">
                    <Bell className="w-4 h-4 shrink-0" />

@@ -78,6 +78,8 @@ const Settings: React.FC<{ onPinChanged?: (newPin: string) => void }> = ({ onPin
 
   // Verse Settings
   const [verseSource, setVerseSource] = useState('plan');
+  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+  const [notificationPreferenceLoading, setNotificationPreferenceLoading] = useState(false);
   const [sqlCopied, setSqlCopied] = useState(false);
 
   // Settings Access Lock
@@ -163,11 +165,20 @@ CREATE POLICY "Allow all"
 
   useEffect(() => {
       setVerseSource(localStorage.getItem('dailyVerseSource') || (getAiFeatureStatus().available ? 'ai' : 'plan'));
-      // Load the user's PIN from Supabase on mount
+      // Load the user's PIN and notification preference from Supabase on mount
       supabase.auth.getUser().then(({ data: { user } }) => {
         if (!user) return;
-        supabase.from('user_profiles').select('pin').eq('id', user.id).single()
-          .then(({ data }) => { if (data?.pin) setCurrentLoginPin(data.pin); });
+        supabase.from('user_profiles').select('pin, notifications_enabled').eq('id', user.id).single()
+          .then(({ data }) => {
+            if (data?.pin) setCurrentLoginPin(data.pin);
+            if (typeof data?.notifications_enabled === 'boolean') {
+              setNotificationsEnabled(data.notifications_enabled);
+              localStorage.setItem('notifications_enabled', String(data.notifications_enabled));
+            } else {
+              const stored = localStorage.getItem('notifications_enabled');
+              if (stored !== null) setNotificationsEnabled(stored === 'true');
+            }
+          });
       });
   }, []);
 
@@ -376,6 +387,57 @@ CREATE POLICY "Allow all"
 
       setVerseSource(val);
       localStorage.setItem('dailyVerseSource', val);
+  };
+
+  const syncNotificationPreference = async (nextEnabled: boolean) => {
+    setNotificationsEnabled(nextEnabled);
+    localStorage.setItem('notifications_enabled', String(nextEnabled));
+    window.dispatchEvent(new CustomEvent('notificationPreferenceChanged', { detail: { enabled: nextEnabled } }));
+
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      const { error } = await supabase
+        .from('user_profiles')
+        .update({ notifications_enabled: nextEnabled })
+        .eq('id', user.id);
+
+      if (error) {
+        console.error('Failed to save notification preference:', error);
+        showAlert('Could not save notification preference. Please try again.', 'error', 'Save Failed');
+      }
+    } catch (error) {
+      console.error('Unexpected error saving notification preference:', error);
+    }
+  };
+
+  const handleNotificationToggle = async () => {
+    const nextEnabled = !notificationsEnabled;
+
+    if (nextEnabled) {
+      if (typeof Notification === 'undefined') {
+        showAlert('Browser notifications are not available in this environment.', 'warning', 'Notifications');
+        return;
+      }
+
+      if (Notification.permission === 'default') {
+        const permission = await Notification.requestPermission();
+        if (permission !== 'granted') {
+          showAlert('Notifications are still off until you allow them in your browser settings.', 'warning', 'Permission Required');
+          await syncNotificationPreference(false);
+          return;
+        }
+      }
+
+      if (Notification.permission === 'denied') {
+        showAlert('Browser notifications are blocked. Please enable them in the browser and try again.', 'warning', 'Notifications Blocked');
+        await syncNotificationPreference(false);
+        return;
+      }
+    }
+
+    await syncNotificationPreference(nextEnabled);
   };
 
   // --- Connection Test Logic ---
@@ -984,7 +1046,37 @@ CREATE POLICY "Allow all"
         </div>
       </div>
 
-      {/* 2. Security Settings */}
+      {/* 2. Notifications */}
+      <div className="bg-white rounded-lg shadow-md p-8 border border-gray-100">
+        <h2 className="text-2xl font-semibold text-gray-800 mb-6 flex items-center gap-3 border-b pb-4">
+          <CheckCircle2 className="w-6 h-6 text-indigo-600" />
+          Notifications
+        </h2>
+
+        <div className="bg-slate-50 p-6 rounded-lg border border-slate-100 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div>
+            <p className="text-sm font-bold text-slate-700">Diary reminder alerts</p>
+            <p className="text-sm text-slate-500 mt-1">
+              This is a per-user browser/PWA setting. Installed apps can show reminders when the browser permission is allowed.
+              Full closed-app push notifications still need a backend service.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleNotificationToggle}
+            disabled={notificationPreferenceLoading}
+            className={`relative inline-flex h-7 w-14 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 ${notificationsEnabled ? 'bg-indigo-600' : 'bg-slate-300'}`}
+            aria-label={notificationsEnabled ? 'Disable notifications' : 'Enable notifications'}
+          >
+            <span
+              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${notificationsEnabled ? 'translate-x-8' : 'translate-x-1'}`}
+            />
+          </button>
+        </div>
+      </div>
+
+      {/* 3. Security Settings */}
       <div className="bg-white rounded-lg shadow-md p-8 border border-gray-100">
         <h2 className="text-2xl font-semibold text-gray-800 mb-6 flex items-center gap-3 border-b pb-4">
           <Lock className="w-6 h-6 text-slate-800" />
