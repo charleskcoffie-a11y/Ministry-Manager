@@ -41,7 +41,11 @@ interface Annotation {
 const ALL_SECTIONS: Section[] = worshipIndex as Section[];
 const CATEGORIES = Array.from(new Set(ALL_SECTIONS.map(s => s.category)));
 const PDF_URL = `${import.meta.env.BASE_URL}methodist_liturgy.pdf`;
-const pdfPageUrl = (page: number) => `${PDF_URL}#page=${page}&zoom=page-width&toolbar=0&navpanes=0&scrollbar=0`;
+const PRINTED_PAGE_OFFSET = 1;
+const toPdfPage = (printedPage: number) => printedPage + PRINTED_PAGE_OFFSET;
+const toPrintedPage = (pdfPage: number) => Math.max(0, pdfPage - PRINTED_PAGE_OFFSET);
+const pdfPageUrl = (pdfPage: number) => `${PDF_URL}#page=${pdfPage}&zoom=page-width&toolbar=0&navpanes=0&scrollbar=0`;
+const printedPageUrl = (printedPage: number) => pdfPageUrl(toPdfPage(printedPage));
 
 let pdfModulePromise: Promise<any> | null = null;
 let pdfWorkerUrlPromise: Promise<string> | null = null;
@@ -261,7 +265,7 @@ const BookOfWorship: React.FC = () => {
     setPdfError(false);
     setPdfLoading(true);
     setAddingAnnotation(false);
-    setCurrentPage(section.page);
+    setCurrentPage(toPdfPage(section.page));
     if (window.innerWidth < 1024) setSidebarOpen(false);
   };
 
@@ -352,7 +356,7 @@ const BookOfWorship: React.FC = () => {
 
   useEffect(() => {
     if (!selectedSection) return;
-    setCurrentPage(selectedSection.page);
+    setCurrentPage(toPdfPage(selectedSection.page));
   }, [selectedSection]);
 
   useEffect(() => {
@@ -479,7 +483,7 @@ const BookOfWorship: React.FC = () => {
               <input ref={searchRef} type="text" value={query} onChange={e => setQuery(e.target.value)}
                 placeholder="Search services…"
                 className="w-full pl-9 pr-8 py-2 rounded-xl bg-white/8 border border-white/10 text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40" />
-              {query && <button onClick={() => setQuery('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"><X className="w-4 h-4" /></button>}
+              {query && <button type="button" aria-label="Clear search" onClick={() => setQuery('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white focus:outline-none focus:ring-2 focus:ring-amber-400/60 rounded"><X className="w-4 h-4" /></button>}
             </div>
             <div className="mt-3 flex flex-wrap gap-1.5">
               {['All', '★ Favourites', ...CATEGORIES].map(cat => (
@@ -517,23 +521,25 @@ const BookOfWorship: React.FC = () => {
                     <span className="text-[10px] font-bold uppercase tracking-widest text-amber-400/70">{category}</span>
                   </div>
                   {sections.map(section => (
-                    <button key={section.id} onClick={() => openSection(section)}
+                    <div key={section.id} role="button" tabIndex={0} onClick={() => openSection(section)} onKeyDown={e => {
+                      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSection(section); }
+                    }}
                       className={`w-full flex items-center gap-3 px-4 py-3 text-left transition group
                         ${selectedSection?.id === section.id
                           ? 'bg-amber-500/12 border-l-2 border-amber-400'
-                          : 'hover:bg-white/5 border-l-2 border-transparent'}`}>
+                          : 'hover:bg-white/5 border-l-2 border-transparent'} focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-400/70`}>
                       <Bookmark className={`w-4 h-4 flex-shrink-0 transition ${selectedSection?.id === section.id ? 'text-amber-400' : 'text-slate-600 group-hover:text-amber-400/50'}`} />
                       <div className="flex-1 min-w-0">
                         <p className={`text-sm font-medium leading-snug truncate ${selectedSection?.id === section.id ? 'text-amber-200' : 'text-slate-200 group-hover:text-white'}`}>{section.title}</p>
                         <p className="text-xs text-slate-500 mt-0.5">Page {section.page}</p>
                       </div>
-                      <span role="button" aria-label="Toggle favourite" onClick={e => toggleFavorite(e, section)}
+                      <button type="button" aria-label={`${favorites.has(section.id) ? 'Remove' : 'Add'} ${section.title} ${favorites.has(section.id) ? 'from' : 'to'} favourites`} onClick={e => toggleFavorite(e, section)}
                         className={`p-1 rounded-full transition flex-shrink-0 hover:scale-110
-                          ${favorites.has(section.id) ? 'text-amber-400' : 'text-slate-600 hover:text-amber-400 opacity-0 group-hover:opacity-100'}`}>
+                          ${favorites.has(section.id) ? 'text-amber-400' : 'text-slate-600 hover:text-amber-400 opacity-0 group-hover:opacity-100 focus-visible:opacity-100'} focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70`}>
                         <Star className={`w-4 h-4 ${favorites.has(section.id) ? 'fill-amber-400' : ''}`} />
-                      </span>
+                      </button>
                       <ChevronRight className={`w-4 h-4 flex-shrink-0 transition ${selectedSection?.id === section.id ? 'text-amber-400' : 'text-slate-600 group-hover:text-slate-400'}`} />
-                    </button>
+                    </div>
                   ))}
                 </div>
               ))
@@ -553,7 +559,7 @@ const BookOfWorship: React.FC = () => {
                 </button>
                 <div className="flex-1 min-w-0">
                   <h2 className="text-sm font-semibold text-white truncate">{selectedSection.title}</h2>
-                  <p className="text-xs text-slate-400">Page {currentPage}</p>
+                  <p className="text-xs text-slate-400">Page {toPrintedPage(currentPage)}</p>
                 </div>
                 {pdfDoc && (
                   <div className="hidden md:flex items-center gap-1.5 px-2 py-1 rounded-lg bg-white/5 border border-white/10">
@@ -565,7 +571,7 @@ const BookOfWorship: React.FC = () => {
                     >
                       <ChevronLeft className="w-4 h-4" />
                     </button>
-                    <span className="text-xs text-slate-300 min-w-20 text-center">{currentPage} / {pdfDoc.numPages}</span>
+                    <span className="text-xs text-slate-300 min-w-20 text-center">{toPrintedPage(currentPage)} / {pdfDoc.numPages - PRINTED_PAGE_OFFSET}</span>
                     <button
                       onClick={() => setCurrentPage((p) => Math.min(pdfDoc.numPages, p + 1))}
                       disabled={currentPage >= pdfDoc.numPages}
@@ -601,7 +607,7 @@ const BookOfWorship: React.FC = () => {
                   <Star className={`w-3.5 h-3.5 ${favorites.has(selectedSection.id) ? 'fill-amber-400 text-amber-400' : ''}`} />
                   {favorites.has(selectedSection.id) ? 'Saved' : 'Favourite'}
                 </button>
-                <a href={pdfPageUrl(selectedSection.page)} target="_blank" rel="noopener noreferrer"
+                <a href={printedPageUrl(selectedSection.page)} target="_blank" rel="noopener noreferrer"
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white/8 border border-white/10 text-slate-300 hover:bg-white/15 hover:text-white transition">
                   <ExternalLink className="w-3.5 h-3.5" /> New Tab
                 </a>
@@ -664,8 +670,8 @@ const BookOfWorship: React.FC = () => {
 
                   {/* Page number footer */}
                   <div className="flex justify-center mt-3">
-                    <span className="px-4 py-1 rounded-full bg-black/30 border border-white/10 text-xs text-slate-400 shadow">
-                      Page {currentPage}
+                      <span className="px-4 py-1 rounded-full bg-black/30 border border-white/10 text-xs text-slate-400 shadow">
+                      Page {toPrintedPage(currentPage)}
                     </span>
                   </div>
                 </div>

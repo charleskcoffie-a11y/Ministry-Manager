@@ -684,7 +684,7 @@ const StandingOrders = () => {
 
   if (showFullDoc && docMode) {
     return (
-      <div className="relative h-[calc(100vh-100px)] overflow-hidden rounded-[2rem] border border-stone-200/80 bg-[radial-gradient(circle_at_top_right,_rgba(217,119,6,0.12),_transparent_24%),linear-gradient(135deg,_#f8fafc_0%,_#fffbeb_45%,_#ffffff_100%)] shadow-[0_35px_100px_rgba(15,23,42,0.14)] animate-fade-in">
+      <div className="relative min-h-[70vh] overflow-hidden rounded-[2rem] border border-stone-200/80 bg-[radial-gradient(circle_at_top_right,_rgba(217,119,6,0.12),_transparent_24%),linear-gradient(135deg,_#f8fafc_0%,_#fffbeb_45%,_#ffffff_100%)] shadow-[0_35px_100px_rgba(15,23,42,0.14)] animate-fade-in md:h-[calc(100vh-100px)]">
         <div className="pointer-events-none absolute inset-0">
           <div className="absolute -top-10 right-8 h-48 w-48 rounded-full bg-amber-200/30 blur-3xl" />
           <div className="absolute bottom-0 left-0 h-64 w-64 rounded-full bg-slate-200/40 blur-3xl" />
@@ -759,7 +759,7 @@ const StandingOrders = () => {
                         <div className="h-px flex-1 bg-stone-300" />
                       </div>
                     )}
-                    <p className="whitespace-pre-wrap font-serif text-[1.06rem] leading-9 tracking-[0.01em] text-stone-700 md:text-[1.12rem]">{getHighlightedFullDocText(item.text)}</p>
+                    <p className="whitespace-pre-wrap font-serif text-[1.2rem] leading-[2rem] tracking-[0.01em] text-stone-700 md:text-[1.25rem] md:leading-[2.2rem]">{getHighlightedFullDocText(item.text)}</p>
                   </div>
                 ))}
               </div>
@@ -771,14 +771,14 @@ const StandingOrders = () => {
   }
 
   return (
-    <div className="relative h-[calc(100vh-100px)] overflow-hidden rounded-[2rem] border border-stone-200/80 bg-[radial-gradient(circle_at_top_right,_rgba(217,119,6,0.10),_transparent_24%),linear-gradient(135deg,_#f8fafc_0%,_#fffbeb_38%,_#ffffff_100%)] p-3 shadow-[0_35px_100px_rgba(15,23,42,0.10)]">
+    <div className="relative min-h-[calc(100vh-100px)] overflow-visible rounded-[1.5rem] border border-stone-200/80 bg-[radial-gradient(circle_at_top_right,_rgba(251,191,36,0.08),_transparent_20%),linear-gradient(135deg,_#f8fafc_0%,_#f8f5f1_36%,_#ffffff_100%)] p-2.5 shadow-[0_24px_70px_rgba(15,23,42,0.08)] md:overflow-hidden md:rounded-[2rem] md:p-3">
       <div className="pointer-events-none absolute inset-0">
         <div className="absolute -top-16 right-8 h-56 w-56 rounded-full bg-amber-200/30 blur-3xl" />
         <div className="absolute bottom-0 left-0 h-72 w-72 rounded-full bg-slate-200/30 blur-3xl" />
       </div>
 
       <div className="relative flex h-full flex-col gap-4">
-        <div className="overflow-hidden rounded-[28px] border border-slate-900/10 bg-[linear-gradient(135deg,_#0f172a_0%,_#1e293b_58%,_#7c2d12_100%)] p-4 text-white shadow-[0_30px_80px_rgba(15,23,42,0.35)] md:p-5">
+        <div className="overflow-hidden rounded-[22px] border border-slate-900/10 bg-[linear-gradient(135deg,_#1f2937_0%,_#111827_55%,_#4b2e2a_100%)] p-3.5 text-white shadow-[0_24px_60px_rgba(15,23,42,0.28)] md:rounded-[28px] md:p-4">
           <div className="flex items-center gap-3">
             <div className="rounded-2xl border border-white/10 bg-white/10 p-2 backdrop-blur-sm">
               <Gavel className="w-5 h-5 text-amber-400" />
@@ -786,14 +786,14 @@ const StandingOrders = () => {
             <div className="hidden rounded-full border border-white/10 bg-white/10 px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.22em] text-slate-200 backdrop-blur-sm md:inline-flex">
               Constitution Workspace
             </div>
-            <h1 className="truncate text-xl font-serif font-bold tracking-tight text-white md:text-2xl">
+            <h1 className="truncate text-lg font-serif font-bold tracking-tight text-white md:text-2xl">
               Standing Orders & Constitution
             </h1>
           </div>
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col gap-2 md:flex-row md:gap-4">
-          <div className={`shrink-0 flex flex-col overflow-hidden rounded-[22px] border border-stone-200/80 bg-white/80 shadow-[0_20px_60px_rgba(15,23,42,0.08)] backdrop-blur-xl transition-all duration-300 max-h-[48vh] md:max-h-none ${navCollapsed ? 'w-12 md:w-14' : `w-full md:w-[380px] lg:w-[420px] xl:w-[460px] ${hasSelection ? 'hidden md:flex' : 'flex'}`}`}>
+          <div className={`shrink-0 flex flex-col overflow-hidden rounded-[20px] border border-stone-200/80 bg-white/80 shadow-[0_14px_40px_rgba(15,23,42,0.06)] backdrop-blur-xl transition-all duration-300 ${navCollapsed ? 'w-12 md:w-14' : `w-full md:w-[380px] lg:w-[420px] xl:w-[460px] ${hasSelection ? 'hidden md:flex' : 'flex'}`}`}>
             {navCollapsed ? (
               <div className="flex h-full flex-col items-center justify-between py-3 gap-3">
                 <button
@@ -1064,7 +1064,7 @@ const StandingOrders = () => {
             )}
           </div>
 
-          <div className={`relative min-h-[420px] flex-1 ${hasSelection ? 'flex' : 'hidden md:flex'} flex-col overflow-hidden rounded-[28px] border border-stone-200/80 bg-white/75 shadow-[0_20px_60px_rgba(15,23,42,0.08)] backdrop-blur-xl`}>
+          <div className={`relative min-h-[420px] md:min-h-[620px] flex-1 ${hasSelection ? 'flex' : 'hidden md:flex'} flex-col overflow-visible rounded-[20px] border border-stone-200/80 bg-white/80 shadow-[0_14px_40px_rgba(15,23,42,0.06)] backdrop-blur-xl md:rounded-[28px]`}>
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-[0.03]">
               <Scale className="w-96 h-96 text-slate-900" />
             </div>
@@ -1081,7 +1081,7 @@ const StandingOrders = () => {
               </button>
             </div>
 
-            <div className="relative z-0 flex-1 overflow-y-auto px-5 py-6 md:px-8 md:py-8">
+            <div className="relative z-0 flex-1 overflow-visible px-5 py-6 min-h-[360px] pb-12 md:overflow-y-auto md:px-8 md:py-8">
               {selectedOrder && !docMode && (
                 <div className="mx-auto max-w-4xl space-y-6">
                   <div className="rounded-[30px] border border-stone-200 bg-[linear-gradient(135deg,_rgba(255,251,235,0.95),_rgba(255,255,255,0.98))] p-6 shadow-[0_22px_60px_rgba(15,23,42,0.08)] md:p-8">
@@ -1091,8 +1091,8 @@ const StandingOrders = () => {
                           <span className="rounded-full bg-amber-100 px-3 py-1 text-amber-800">Standing Order</span>
                           {selectedOrder.is_favorite && <span className="rounded-full border border-amber-200 bg-white px-3 py-1 text-amber-700">Saved</span>}
                         </div>
-                        <h2 className="mt-4 font-serif text-4xl font-bold tracking-tight text-slate-900 md:text-5xl">{selectedOrder.code}</h2>
-                        <p className="mt-4 text-lg leading-8 text-stone-600">{selectedOrder.title}</p>
+                        <h2 className="mt-4 font-serif text-[2.2rem] font-bold tracking-tight text-slate-900 md:text-5xl">{selectedOrder.code}</h2>
+                        <p className="mt-4 text-base leading-7 text-stone-600 md:text-lg md:leading-8">{selectedOrder.title}</p>
                       </div>
 
                       <div className="flex flex-wrap gap-3 lg:justify-end">
@@ -1115,13 +1115,13 @@ const StandingOrders = () => {
                     </div>
                   </div>
 
-                  <article className="rounded-[34px] border border-stone-200 bg-white px-6 py-8 shadow-[0_24px_70px_rgba(15,23,42,0.08)] md:px-10 md:py-12">
+                  <article className="rounded-[28px] border border-stone-200 bg-[linear-gradient(180deg,_#ffffff_0%,_#fdfaf7_100%)] px-5 py-7 shadow-[0_14px_32px_rgba(15,23,42,0.04)] md:px-10 md:py-12">
                     <div className="mb-8 border-b border-stone-200 pb-6">
                       <p className="text-[11px] font-bold uppercase tracking-[0.28em] text-stone-400">Official Text</p>
                       <h3 className="mt-3 font-serif text-2xl font-bold text-slate-900 md:text-3xl">{selectedOrder.title}</h3>
                     </div>
 
-                    <p className="whitespace-pre-wrap font-serif text-[1.08rem] leading-9 tracking-[0.01em] text-stone-700">{selectedOrder.content}</p>
+                    <p className="whitespace-pre-wrap font-serif text-[1.18rem] leading-[2.1rem] tracking-[0.01em] text-stone-700 md:text-[1.24rem] md:leading-[2.3rem]">{selectedOrder.content}</p>
 
                     {selectedOrder.tags && (
                       <div className="mt-10 flex flex-wrap gap-2 border-t border-stone-200 pt-6">
@@ -1138,7 +1138,7 @@ const StandingOrders = () => {
 
               {selectedDocItem && docMode && (
                 <div className="mx-auto max-w-4xl space-y-6">
-                  <div className="rounded-[30px] border border-stone-200 bg-[linear-gradient(135deg,_rgba(236,253,245,0.9),_rgba(255,255,255,0.98))] p-6 shadow-[0_22px_60px_rgba(15,23,42,0.08)] md:p-8">
+                  <div className="rounded-[26px] border border-stone-200 bg-[linear-gradient(135deg,_rgba(236,253,245,0.82),_rgba(255,255,255,0.98))] p-5 shadow-[0_18px_48px_rgba(15,23,42,0.06)] md:p-8">
                     <div className="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
                       <div className="max-w-2xl">
                         <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-[0.22em] text-emerald-700">
@@ -1146,8 +1146,8 @@ const StandingOrders = () => {
                           {selectedDocItem.page && <span className="rounded-full border border-stone-200 bg-white px-3 py-1 text-stone-600">Page {selectedDocItem.page}</span>}
                           {selectedDocBookmark?.soLabel && <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-amber-700">{selectedDocBookmark.soLabel}</span>}
                         </div>
-                        <h2 className="mt-4 font-serif text-3xl font-bold tracking-tight text-slate-900 md:text-4xl">{selectedDocSummaryLabel}</h2>
-                        <p className="mt-3 text-sm leading-7 text-stone-600 md:text-base">
+                        <h2 className="mt-4 font-serif text-[2rem] font-bold tracking-tight text-slate-900 md:text-4xl">{selectedDocSummaryLabel}</h2>
+                        <p className="mt-3 text-sm leading-7 text-stone-600 md:text-base md:leading-8">
                           Read this excerpt in a calmer format, save a note to your bookmark, or jump straight into the full constitution context.
                         </p>
                       </div>
@@ -1187,8 +1187,8 @@ const StandingOrders = () => {
                     </div>
                   </div>
 
-                  <article className="rounded-[34px] border border-amber-200/70 bg-[linear-gradient(180deg,_rgba(255,251,235,0.8),_rgba(255,255,255,1))] p-2 shadow-[0_24px_70px_rgba(15,23,42,0.08)]">
-                    <div className="rounded-[28px] bg-white px-6 py-8 md:px-10 md:py-12">
+                  <article className="rounded-[28px] border border-amber-200/70 bg-[linear-gradient(180deg,_rgba(255,251,235,0.75),_rgba(255,255,255,1))] p-2 shadow-[0_16px_38px_rgba(15,23,42,0.05)]">
+                    <div className="rounded-[24px] bg-white px-5 py-7 md:px-10 md:py-12">
                       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 pb-5">
                         <div className="flex items-center gap-2 text-stone-500">
                           <ScrollText className="w-5 h-5 text-amber-600" />
@@ -1199,7 +1199,7 @@ const StandingOrders = () => {
                         )}
                       </div>
 
-                      <p className="whitespace-pre-wrap font-serif text-[1.14rem] leading-9 tracking-[0.01em] text-stone-700 md:text-[1.18rem]">{selectedDocExcerptText}</p>
+                      <p className="whitespace-pre-wrap font-serif text-[1.2rem] leading-[2rem] tracking-[0.01em] text-stone-700 md:text-[1.25rem] md:leading-[2.2rem]">{selectedDocExcerptText}</p>
                     </div>
                   </article>
 
