@@ -10,6 +10,7 @@ import {
 import { supabase } from '../supabaseClient';
 import { Task, DiaryEntry } from '../types';
 import { explainStandingOrder, getAiDailyVerse, getAiFeatureStatus } from '../services/geminiService';
+import { useLocalDay } from '../hooks/useLocalDay';
 import { getTodayVerse } from '../services/dailyVerseService';
 import localWesleyQuotes from '../public/wesley/quotes.json';
 
@@ -277,7 +278,6 @@ const Home: React.FC = () => {
     fetchDailyStandingOrder();
     fetchUpcomingDiary();
     setCurrentSeason(getSeasonForDate(new Date()));
-    loadVerse();
   }, []);
 
   useEffect(() => {
@@ -320,41 +320,45 @@ const Home: React.FC = () => {
     }
   };
 
-  const loadVerse = async () => {
-    setVerseLoading(true);
-    setVerseImageError(false); // Reset error state on new load
-    setVerseNotice('');
-    const source = localStorage.getItem('dailyVerseSource') || (getAiFeatureStatus().available ? 'ai' : 'plan');
-    
-    if (source === 'ai') {
-        const v = await getAiDailyVerse();
-        if (v) {
-            setTodaysVerse(v);
-        } else {
-            const plannedVerse = await getTodayVerse();
-            setTodaysVerse({ 
-                reference: plannedVerse.reference, 
-                text: plannedVerse.text || "Tap to read full devotion text online or generate content.",
-                keyword: 'light'
-            });
-            const aiStatus = getAiFeatureStatus();
-            setVerseNotice(
-                aiStatus.available
-                    ? 'AI daily verse is temporarily unavailable. Showing the planned verse instead.'
-                    : aiStatus.message
-            );
+  const verseDay = useLocalDay();
+  useEffect(() => {
+    let active = true;
+    const loadVerse = async () => {
+      setVerseLoading(true);
+      setVerseImageError(false);
+      setVerseNotice('');
+      try {
+        const date = new Date(verseDay + 'T00:00:00');
+        const status = getAiFeatureStatus();
+        const source = localStorage.getItem('dailyVerseSource') || (status.available ? 'ai' : 'plan');
+        if (source === 'ai') {
+          const generated = await getAiDailyVerse(date);
+          if (!active) return;
+          if (generated) {
+            setTodaysVerse(generated);
+            return;
+          }
+          const aiStatus = getAiFeatureStatus();
+          setVerseNotice(aiStatus.available
+            ? 'AI daily verse is temporarily unavailable. Showing the planned verse instead.'
+            : aiStatus.message);
         }
-    } else {
-        const v = await getTodayVerse();
-        // If plan has no text, provide a default or placeholder
-        setTodaysVerse({ 
-            reference: v.reference, 
-            text: v.text || "Tap to read full devotion text online or generate content.",
-            keyword: 'light' // Default for planned verses if no keyword logic exists yet
+        const planned = await getTodayVerse(date);
+        if (active) setTodaysVerse({
+          reference: planned.reference,
+          text: planned.text || 'Verse text is unavailable.',
+          keyword: 'light'
         });
-    }
-    setVerseLoading(false);
-  };
+      } catch (error) {
+        console.warn('Could not load the daily verse:', error);
+        if (active) setTodaysVerse(null);
+      } finally {
+        if (active) setVerseLoading(false);
+      }
+    };
+    void loadVerse();
+    return () => { active = false; };
+  }, [verseDay]);
 
   const handleShareVerse = async () => {
     if (!todaysVerse) return;
@@ -920,7 +924,8 @@ const Home: React.FC = () => {
                                     <Link 
                                         to="/devotion" 
                                         state={{ 
-                                            autoGenerate: true, 
+                                            autoGenerate: true,
+                                            verseDay,
                                             scripture: todaysVerse.reference, 
                                             theme: "Verse of the Day"
                                         }}

@@ -1032,7 +1032,7 @@ CREATE POLICY "Allow all"
                     </div>
                     <div>
                         <span className="font-bold block text-sm">Auto-generate (AI)</span>
-                        <span className="text-xs opacity-80">Use AI to pick a fresh verse each day.</span>
+                        <span className="text-xs opacity-80">Use AI to display the passage from today’s reading plan.</span>
                     </div>
                 </button>
             </div>
