@@ -321,9 +321,9 @@ export const generateDevotional = async (params: DevotionalParams | string): Pro
 
   const systemPrompt = `Write a warm, Christ-centered daily devotion for a Methodist congregation.
 Use the requested passage, or choose a Bible passage if only a topic was given. Put its reference alone in scripture.
-Use a brief title. Write 100–140 words of pastoral reflection in content, with one concrete application.
+Use a brief title. Write 100–140 words in two devotional paragraphs separated by a blank line, with one concrete application.
 Include one reflection question and one complete prayer of up to 16 words ending with Amen.
-For cardReflection, express the main thought and application in 25–35 words. Write complete sentences that stand alone.
+For cardReflection, write two short paragraphs separated by a blank line, 45–65 words total. The first explains the passage; the second offers a concrete application. Use complete sentences. Keep the separate reflection question under 15 words.
 When the request names a Christian observance, relate the reading to it.`;
   const requiredReading = ['title', 'scripture', 'content', 'reflectionQuestion', 'prayer'];
   const fields = [...requiredReading, 'cardReflection'];

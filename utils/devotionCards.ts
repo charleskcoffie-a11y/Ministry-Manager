@@ -1,16 +1,17 @@
+import { devotionParagraphs } from './devotionParagraphs';
 import type { DevotionalResponse } from '../services/geminiService';
 
 const width = 1080;
 const height = 1920;
-const inset = 92;
+const inset = 70;
 const textWidth = width - inset * 2;
-const contentTop = 330;
+const contentTop = 255;
 
 
 const styles = {
   title: { font: 'bold 68px Georgia, serif', height: 82, color: '#203837' },
   scripture: { font: 'italic 46px Georgia, serif', height: 59, color: '#226555' },
-  body: { font: '46px Georgia, serif', height: 61, color: '#203837' },
+  body: { font: '52px Georgia, serif', height: 64, color: '#203837' },
   label: { font: 'bold 29px Arial, sans-serif', height: 47, color: '#226555' },
 };
 type Style = keyof typeof styles;
@@ -77,33 +78,53 @@ export async function createDevotionCard(devotion: DevotionalResponse): Promise<
   ctx.fillStyle = '#f9f5e9';
   ctx.fillRect(0, 0, width, height);
   ctx.fillStyle = '#153e39';
-  ctx.fillRect(0, 0, width, 262);
+  ctx.fillRect(0, 0, width, 207);
   ctx.fillStyle = '#d9af6a';
-  ctx.fillRect(inset, 155, 64, 5);
+  ctx.fillRect(inset, 110, 64, 5);
   ctx.textBaseline = 'top';
   ctx.textAlign = 'left';
   ctx.font = 'bold 35px Arial, sans-serif';
   ctx.fillStyle = '#fff8e6';
-  ctx.fillText('SCRIPTURE DEVOTION', inset, 96);
+  ctx.fillText('SCRIPTURE DEVOTION', inset, 55);
   ctx.font = '34px Georgia, serif';
   ctx.fillStyle = '#eee4d0';
-  ctx.fillText(dateLabel, inset, 185);
+  ctx.fillText(dateLabel, inset, 138);
 
-  let y = contentTop;
-  const block = (text: string, style: Style, maxLines: number, gap: number) => {
-    ctx.font = styles[style].font;
-    ctx.fillStyle = styles[style].color;
-    for (const line of fitLines(ctx, text, maxLines)) {
-      ctx.fillText(line, inset, y);
-      y += styles[style].height;
+  let paragraphs = devotionParagraphs(devotion.cardReflection || devotion.content);
+  if (paragraphs.length < 2) paragraphs = devotionParagraphs(devotion.content);
+  const blocks: [string, Style, number, number][] = [
+    [devotion.title, 'title', 2, 10],
+    [devotion.scripture, 'scripture', 2, 28],
+    [paragraphs[0] || '', 'body', 6, 20],
+    [paragraphs.slice(1).join(' '), 'body', 6, 28],
+    ['REFLECTION', 'label', 1, 2],
+    [devotion.reflectionQuestion, 'body', 4, 24],
+    ['PRAYER', 'label', 1, 2],
+    [devotion.prayer, 'body', 5, 0],
+  ];
+  // Measure the actual words before drawing. Keep normal readings complete and
+  // use the largest type that leaves space for both closing sections.
+  for (const scale of [1, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7]) {
+    let y = contentTop;
+    const lines = [];
+    for (const [value, style, limit, gap] of blocks) {
+      const font = styles[style].font.replace(/(\d+)px/, (_, n) => Math.round(Number(n) * scale) + 'px');
+      ctx.font = font;
+      const rows = scale === 0.7 ? fitLines(ctx, value, limit) : wrap(ctx, value.replace(/\s+/g, ' ').trim());
+      for (const row of rows) {
+        lines.push({ row, font, color: styles[style].color, y });
+        y += Math.ceil(styles[style].height * scale);
+      }
+      y += gap;
     }
-    y += gap;
-  };
-  block(devotion.title, 'title', 2, 24);
-  block(devotion.scripture, 'scripture', 3, 40);
-  block(devotion.cardReflection || devotion.content, 'body', 8, 42);
-  block('PRAYER', 'label', 1, 4);
-  block(devotion.prayer, 'body', 4, 0);
+    if (y > 1695) continue;
+    for (const line of lines) {
+      ctx.font = line.font;
+      ctx.fillStyle = line.color;
+      ctx.fillText(line.row, inset, line.y);
+    }
+    break;
+  }
 
   ctx.fillStyle = '#bba87a';
   ctx.fillRect(inset, 1710, textWidth, 2);
