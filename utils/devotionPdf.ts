@@ -1,3 +1,4 @@
+import { devotionIcons } from './devotionIcons';
 import { devotionParagraphs } from './devotionParagraphs';
 import { jsPDF } from 'jspdf';
 import type { DevotionalResponse } from '../services/geminiService';
@@ -14,8 +15,8 @@ export function createDevotionPdf(reading: DevotionalResponse, dateLabel: string
       y = margin + 4;
     }
   }
-  function text(value: string, size: number, style: string, color: string, centered = false) {
-    pdf.setFont('helvetica', style);
+  function text(value: string, size: number, style: string, color: string, centered = false, family = 'helvetica') {
+    pdf.setFont(family, style);
     pdf.setFontSize(size);
     pdf.setTextColor(color);
     const leading = size * 0.46;
@@ -26,38 +27,57 @@ export function createDevotionPdf(reading: DevotionalResponse, dateLabel: string
     }
     y += 2;
   }
-  function section(label: string, body: string, ink: string, fill: string) {
+  function section(label: '' | 'Reflection' | 'Prayer', body: string, ink: string, fill: string) {
     pdf.setFont('helvetica', 'normal');
-    pdf.setFontSize(11);
+    const scripture = !label;
+    const family = scripture || label === 'Prayer' ? 'times' : 'helvetica';
+    const style = scripture || label === 'Reflection' ? 'italic' : 'normal';
+    pdf.setFont(family, style);
+    pdf.setFontSize(scripture ? 13 : 11);
     const lines: string[] = pdf.splitTextToSize(body, width - 2 * margin - 12);
     while (lines.length) {
       reserve(25);
       const count = Math.max(1, Math.floor((height - margin - y - 14) / 5));
       const chunk = lines.splice(0, count);
-      const boxHeight = 14 + chunk.length * 5;
+      const boxHeight = (scripture ? 8 : 14) + chunk.length * 5;
       pdf.setFillColor(fill);
       pdf.roundedRect(margin, y, width - margin * 2, boxHeight, 2, 2, 'F');
       pdf.setFillColor(ink);
-      pdf.rect(margin, y + 3, 1, boxHeight - 6, 'F');
+      if (scripture) {
+        pdf.setFillColor('#ef4444');
+        pdf.rect(margin, y, 1.2, boxHeight, 'F');
+      }
       pdf.setTextColor(ink);
       pdf.setFont('helvetica', 'bold');
       pdf.setFontSize(10);
-      pdf.text(label, margin + 5, y + 7);
-      pdf.setTextColor('#223630');
-      pdf.setFont('helvetica', 'normal');
-      pdf.setFontSize(11);
-      chunk.forEach((line, index) => pdf.text(line, margin + 5, y + 14 + index * 5));
+      if (label) {
+        const x = margin + 5, top = y + 3;
+        pdf.setDrawColor(label === 'Prayer' ? '#ef4444' : '#2563eb');
+        pdf.setLineWidth(0.38);
+        pdf.path(devotionIcons[label].map(([op, points]) => ({
+          op, c: points.map((v, i) => (i % 2 ? top : x) + v * 0.19),
+        }))).stroke();
+        pdf.text(label, margin + 12, y + 7);
+      }
+      pdf.setTextColor(ink);
+      pdf.setFont(family, style);
+      pdf.setFontSize(scripture ? 13 : 11);
+      chunk.forEach((line, index) => pdf.text(line, margin + 5, y + (scripture ? 7 : 14) + index * 5));
       y += boxHeight + 3;
     }
   }
-  text('SCRIPTURE DEVOTION', 9, 'bold', '#477061', true);
-  text(reading.title, 19, 'bold', '#173f35', true);
+  text('SCRIPTURE DEVOTION', 9, 'bold', '#6b7280', true);
   text(dateLabel, 10, 'normal', '#596474', true);
-  text(reading.scripture, 12, 'bold', '#7f1d1d', true);
+  text(reading.title, 19, 'bold', '#111827', true, 'times');
+  reserve(25);
+  pdf.setFillColor('#ef4444');
+  pdf.roundedRect(width / 2 - 7, y - 2, 14, 1, 0.5, 0.5, 'F');
+  y += 3;
+  section('', reading.scripture, '#7f1d1d', '#fff1f2');
   y += 2;
   for (const paragraph of devotionParagraphs(reading.content)) text(paragraph, 11, 'normal', '#374151');
-  section('REFLECTION', reading.reflectionQuestion, '#275b4a', '#eaf3ee');
-  section('PRAYER', reading.prayer, '#75551d', '#f9f2df');
+  section('Reflection', reading.reflectionQuestion, '#1e4081', '#eff6ff');
+  section('Prayer', reading.prayer, '#374151', '#f3f4f6');
   text('Rev C. K. Coffie', 10, 'italic', '#596474', true);
   return pdf;
 }

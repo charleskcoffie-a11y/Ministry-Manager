@@ -1,3 +1,4 @@
+import { devotionIcons } from './devotionIcons';
 import { devotionParagraphs } from './devotionParagraphs';
 import type { DevotionalResponse } from '../services/geminiService';
 
@@ -5,14 +6,14 @@ const width = 1080;
 const height = 1920;
 const inset = 70;
 const textWidth = width - inset * 2;
-const contentTop = 255;
+const contentTop = 183;
 
 
 const styles = {
-  title: { font: 'bold 68px Georgia, serif', height: 82, color: '#203837' },
-  scripture: { font: 'italic 46px Georgia, serif', height: 59, color: '#226555' },
-  body: { font: '52px Georgia, serif', height: 64, color: '#203837' },
-  label: { font: 'bold 29px Arial, sans-serif', height: 47, color: '#226555' },
+  title: { font: 'bold 68px Georgia, serif', height: 82, color: '#111827' },
+  scripture: { font: 'italic 46px Georgia, serif', height: 59, color: '#7f1d1d' },
+  body: { font: '48px Arial, sans-serif', height: 60, color: '#111827' },
+  label: { font: 'bold 29px Arial, sans-serif', height: 47, color: '#7f1d1d' },
 };
 type Style = keyof typeof styles;
 
@@ -75,30 +76,28 @@ export async function createDevotionCard(devotion: DevotionalResponse): Promise<
   const dateLabel = Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('en-CA', {
     weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'
   });
-  ctx.fillStyle = '#f9f5e9';
+  ctx.fillStyle = '#f3f4f6';
   ctx.fillRect(0, 0, width, height);
-  ctx.fillStyle = '#153e39';
-  ctx.fillRect(0, 0, width, 207);
-  ctx.fillStyle = '#d9af6a';
-  ctx.fillRect(inset, 110, 64, 5);
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.roundRect(22, 26, width - 44, height - 52, 38);
+  ctx.fill();
   ctx.textBaseline = 'top';
-  ctx.textAlign = 'left';
-  ctx.font = 'bold 35px Arial, sans-serif';
-  ctx.fillStyle = '#fff8e6';
-  ctx.fillText('SCRIPTURE DEVOTION', inset, 55);
-  ctx.font = '34px Georgia, serif';
-  ctx.fillStyle = '#eee4d0';
-  ctx.fillText(dateLabel, inset, 138);
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 27px Arial, sans-serif';
+  ctx.fillStyle = '#687181';
+  ctx.fillText('SCRIPTURE DEVOTION', width / 2, 69);
+  ctx.font = '31px Georgia, serif';
+  ctx.fillText(dateLabel, width / 2, 114);
 
-  let paragraphs = devotionParagraphs(devotion.cardReflection || devotion.content);
-  if (paragraphs.length < 2) paragraphs = devotionParagraphs(devotion.content);
+  const paragraphs = devotionParagraphs(devotion.content);
   const blocks: [string, Style, number, number][] = [
-    [devotion.title, 'title', 2, 10],
-    [devotion.scripture, 'scripture', 2, 28],
-    [paragraphs[0] || '', 'body', 6, 20],
-    [paragraphs.slice(1).join(' '), 'body', 6, 28],
+    [devotion.title, 'title', 2, 53],
+    [devotion.scripture, 'scripture', 2, 48],
+    [paragraphs[0] || '', 'body', 7, 18],
+    [paragraphs.slice(1).join(' '), 'body', 7, 45],
     ['REFLECTION', 'label', 1, 2],
-    [devotion.reflectionQuestion, 'body', 4, 24],
+    [devotion.reflectionQuestion, 'body', 4, 48],
     ['PRAYER', 'label', 1, 2],
     [devotion.prayer, 'body', 5, 0],
   ];
@@ -107,30 +106,63 @@ export async function createDevotionCard(devotion: DevotionalResponse): Promise<
   for (const scale of [1, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7]) {
     let y = contentTop;
     const lines = [];
-    for (const [value, style, limit, gap] of blocks) {
+    const regions: {top: number; bottom: number}[] = [];
+    for (const [index, [value, style, limit, gap]] of blocks.entries()) {
+      const top = y;
       const font = styles[style].font.replace(/(\d+)px/, (_, n) => Math.round(Number(n) * scale) + 'px');
       ctx.font = font;
       const rows = scale === 0.7 ? fitLines(ctx, value, limit) : wrap(ctx, value.replace(/\s+/g, ' ').trim());
       for (const row of rows) {
-        lines.push({ row, font, color: styles[style].color, y });
+        lines.push({ row, font, color: index === 4 || index === 5 ? '#1e4081' : index === 6 ? '#111827' : styles[style].color, y, index });
         y += Math.ceil(styles[style].height * scale);
       }
+      regions.push({top, bottom: y});
       y += gap;
     }
-    if (y > 1695) continue;
+    if (y > 1778) continue;
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(width / 2 - 40, regions[0].bottom + 7, 80, 5);
+    const panel = (top: number, bottom: number, color: string) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(inset - 24, top - 12, textWidth + 48, bottom - top + 28, 17);
+      ctx.fill();
+    };
+    panel(regions[1].top, regions[1].bottom, '#fff1f2');
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(inset - 24, regions[1].top - 12, 7, regions[1].bottom - regions[1].top + 28);
+    panel(regions[4].top, regions[5].bottom, '#eff6ff');
+    panel(regions[6].top, regions[7].bottom, '#f3f4f6');
+    for (const [i, label] of [[4, 'Reflection'], [6, 'Prayer']] as const) {
+      ctx.save();
+      ctx.translate(inset, regions[i].top);
+      ctx.scale(1.35, 1.35);
+      ctx.strokeStyle = label === 'Prayer' ? '#ef4444' : '#2563eb';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (const [op, p] of devotionIcons[label]) {
+        if (op === 'm') ctx.moveTo(p[0], p[1]);
+        else if (op === 'l') ctx.lineTo(p[0], p[1]);
+        else ctx.bezierCurveTo(p[0], p[1], p[2], p[3], p[4], p[5]);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
     for (const line of lines) {
       ctx.font = line.font;
       ctx.fillStyle = line.color;
-      ctx.fillText(line.row, inset, line.y);
+      ctx.textAlign = line.index === 0 ? 'center' : 'left';
+      ctx.fillText(line.row, line.index === 0 ? width / 2 : line.index === 4 || line.index === 6 ? inset + 45 : inset, line.y);
     }
     break;
   }
 
-  ctx.fillStyle = '#bba87a';
-  ctx.fillRect(inset, 1710, textWidth, 2);
-  ctx.fillStyle = '#28564b';
+  ctx.fillStyle = '#e5e7eb';
+  ctx.fillRect(inset, 1806, textWidth, 2);
+  ctx.fillStyle = '#596474';
   ctx.font = 'italic 36px Georgia, serif';
-  ctx.fillText('Rev C. K. Coffie', inset, 1746);
+  ctx.textAlign = 'center';
+  ctx.fillText('Rev C. K. Coffie', width / 2, 1826);
   const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(
     result => result ? resolve(result) : reject(new Error('Unable to create card image.')),
     'image/jpeg', 0.92
