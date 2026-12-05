@@ -1,4 +1,3 @@
-
 export class DailyVersePlan {
   // A simple plan of verse references for the year.
   static readonly yearlyVerseRefs = [
@@ -24,21 +23,13 @@ export class DailyVersePlan {
     'Psalm 91:1-4'
   ];
 
-  // Choose a start date for the plan.
-  static readonly startDate = new Date(2026, 0, 1); // January 1, 2026
-
   /**
    * Get the verse reference for a given date.
    */
   static verseForDate(date: Date): string {
-    const start = new Date(this.startDate);
-    start.setHours(0, 0, 0, 0);
-    
-    const target = new Date(date);
-    target.setHours(0, 0, 0, 0);
-
-    const diffTime = target.getTime() - start.getTime();
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    const target = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+    const start = Date.UTC(2026, 0, 1);
+    const diffDays = (target - start) / 86_400_000;
 
     if (diffDays <= 0) {
       return this.yearlyVerseRefs[0];
@@ -46,6 +37,12 @@ export class DailyVersePlan {
 
     const index = diffDays % this.yearlyVerseRefs.length;
     return this.yearlyVerseRefs[index];
+  }
+
+  static localDateKey(date = new Date()): string {
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${date.getFullYear()}-${month}-${day}`;
   }
 
   /**

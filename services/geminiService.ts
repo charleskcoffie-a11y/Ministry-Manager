@@ -1,3 +1,4 @@
+import { DailyVersePlan } from '../utils/dailyVersePlan';
 import { Type } from "@google/genai";
 import type { ServiceHymnAiGuidance, ServiceHymnSlot } from '../types';
 import { DEFAULT_SUPABASE_ANON_KEY, DEFAULT_SUPABASE_URL } from '../config/supabaseDefaults.js';
@@ -202,17 +203,18 @@ export const explainStandingOrder = async (code: string, content: string): Promi
   }
 };
 
-export const getAiDailyVerse = async (): Promise<{ reference: string, text: string, keyword: string } | null> => {
+export const getAiDailyVerse = async (date = new Date()): Promise<{ reference: string, text: string, keyword: string } | null> => {
   if (!canUseAi()) return null;
 
   const CACHE_KEY = 'ministry_daily_verse_cache';
-  const todayKey = new Date().toISOString().split('T')[0];
+  const todayKey = DailyVersePlan.localDateKey(date);
+  const reference = DailyVersePlan.verseForDate(date);
 
   try {
     const cachedRaw = localStorage.getItem(CACHE_KEY);
     if (cachedRaw) {
       const cached = JSON.parse(cachedRaw);
-      if (cached.date === todayKey && cached.verse) {
+      if (cached.date === todayKey && cached.verse?.reference === reference && cached.verse.text?.trim()) {
         return cached.verse;
       }
     }
@@ -220,14 +222,14 @@ export const getAiDailyVerse = async (): Promise<{ reference: string, text: stri
     console.warn("Error reading verse cache", e);
   }
 
-  const todayDisplay = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+  const todayDisplay = date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 
   try {
     const text = await invokeGeminiText({
       model: 'gemini-2.5-flash',
-      contents: `Generate a short, encouraging bible verse for a Methodist Minister for today (${todayDisplay}). 
+      contents: `Provide the Bible passage ${reference} for today (${todayDisplay}). Use this exact reference.
       Return valid JSON with:
-      1. "reference" (e.g. John 3:16)
+      1. "reference" (exactly "${reference}")
       2. "text" (The verse text in NIV or NKJV)
       3. "keyword" (A single visual noun that represents the verse theme, e.g. "light", "mountain", "water", "sheep", "cross", "bread", "sky", "path")`,
       config: {
@@ -246,6 +248,7 @@ export const getAiDailyVerse = async (): Promise<{ reference: string, text: stri
 
     if (!text) return null;
     const verseData = JSON.parse(text);
+    if (verseData?.reference !== reference || typeof verseData.text !== 'string' || !verseData.text.trim()) return null;
 
     try {
       localStorage.setItem(CACHE_KEY, JSON.stringify({
@@ -351,9 +354,12 @@ calendarTag`;
     if (!text) return null;
 
     try {
-      return JSON.parse(text) as DevotionalResponse;
+      const devotion = JSON.parse(text);
+      const requiredText = ['title', 'scripture', 'content', 'prayer', 'reflectionQuestion'];
+      if (!requiredText.every(key => typeof devotion?.[key] === 'string' && devotion[key].trim())) return null;
+      return { ...context, ...devotion, date: context.date };
     } catch {
-      console.error("Failed to parse JSON response:", text);
+      console.error("The devotional response was not valid JSON.");
       return null;
     }
   } catch (error) {

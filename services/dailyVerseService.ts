@@ -3,36 +3,14 @@ import { supabase } from '../supabaseClient';
 import { DailyVerse } from '../types';
 import { DailyVersePlan } from '../utils/dailyVersePlan';
 
-export const getTodayVerse = async (): Promise<DailyVerse> => {
-  // Default to manual: pick the latest saved verse from Supabase, if any.
-  const { data, error } = await supabase
-    .from('daily_verses')
-    .select('*')
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (!error && data) {
-    return data as DailyVerse;
-  }
-
-  // If none exists, fall back to a plan suggestion but do NOT fetch text automatically.
-  const ref = DailyVersePlan.verseForToday();
-  return {
-    id: `local-fallback-${Date.now()}`,
-    reference: ref,
-    translation: 'NLT',
-    text: null,
-    image_url: null
-  };
-};
-
 export const getVerseByReference = async (reference: string): Promise<DailyVerse> => {
   // First, check if verse exists in Supabase
   const { data, error } = await supabase
     .from('daily_verses')
     .select('*')
     .eq('reference', reference)
+    .order('created_at', { ascending: false })
+    .limit(1)
     .maybeSingle();
 
   if (error) {
@@ -62,7 +40,7 @@ export const getVerseByReference = async (reference: string): Promise<DailyVerse
         const verseData: DailyVerse = {
           id: data?.id || `api-${Date.now()}`,
           reference: reference,
-          translation: 'ASV',
+          translation: 'NET',
           text: verseText,
           image_url: data?.image_url || null
         };
@@ -71,7 +49,7 @@ export const getVerseByReference = async (reference: string): Promise<DailyVerse
         if (!data) {
           supabase.from('daily_verses').insert({
             reference: reference,
-            translation: 'ASV',
+            translation: 'NET',
             text: verseText
           }).then(() => console.log('Verse saved to database'));
         }
@@ -92,3 +70,6 @@ export const getVerseByReference = async (reference: string): Promise<DailyVerse
     image_url: data?.image_url || null
   };
 };
+
+export const getTodayVerse = (date = new Date()): Promise<DailyVerse> =>
+  getVerseByReference(DailyVersePlan.verseForDate(date));
