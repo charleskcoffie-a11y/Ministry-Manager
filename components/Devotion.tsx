@@ -110,6 +110,7 @@ const Devotion: React.FC = () => {
   const [dailyVerse, setDailyVerse] = useState<DailyVerse | null>(null);
   const [verseLoading, setVerseLoading] = useState(false);
 
+  const [readingSource, setReadingSource] = useState<'AI-generated devotion' | 'Prepared devotion'>('Prepared devotion');
   const [generationNotice, setGenerationNotice] = useState('');
   const [retryParams, setRetryParams] = useState<Parameters<typeof generateDevotional>[0] | null>(null);
   const generationId = useRef(0);
@@ -204,18 +205,18 @@ const Devotion: React.FC = () => {
     try {
       const result = await generateDevotional(finalParams);
       if (request !== generationId.current) return;
-      if (result) {
-        setGeneratedContent(result);
+      if ('devotion' in result) {
+        setReadingSource('AI-generated devotion');
+        setGeneratedContent(result.devotion);
         setView('full');
       } else {
         const prepared = getPreparedDevotion(finalParams.scripture);
         if (prepared) {
+          setReadingSource('Prepared devotion');
           setGeneratedContent({ ...finalParams, ...prepared });
           setView('full');
         }
-        setGenerationNotice(prepared
-          ? 'The generator is unavailable. Here is a prepared devotion for this passage.'
-          : 'The devotion could not be generated. Please try again.');
+        setGenerationNotice(result.error);
         setRetryParams(finalParams);
       }
     } finally {
@@ -635,6 +636,7 @@ Prayer: ${generatedContent.prayer}
             )}
         </div>
 
+        {loading && view === 'full' && <p role="status">Generating your devotion…</p>}
         {generationNotice && (
           <div role="status" className="flex items-center justify-between gap-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
             <span>{generationNotice}</span>
@@ -766,7 +768,7 @@ Prayer: ${generatedContent.prayer}
                     {/* Header: Date & Title */}
                     <div className="mb-8 text-center">
                          <span className="inline-block mb-3 text-xs font-bold tracking-widest text-gray-400 uppercase">
-                            {generatedContent.calendarTag || generatedContent.seasonId || generatedContent.date}
+                            {readingSource} · {generatedContent.calendarTag || generatedContent.seasonId || generatedContent.date}
                          </span>
                          <h1 className="text-3xl md:text-4xl font-serif font-bold text-gray-900 mb-6 leading-tight">
                             {generatedContent.title}

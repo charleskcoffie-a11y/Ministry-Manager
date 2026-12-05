@@ -106,7 +106,10 @@ const handleGeminiError = (label: string, error: unknown, statusCode = 0) => {
   console.error(label, error);
 };
 
-const invokeGeminiText = async ({ model, contents, config }: GeminiProxyRequest) => {
+const invokeGeminiText = async (
+  { model, contents, config }: GeminiProxyRequest,
+  onFailure?: (status: number, message: string) => void,
+) => {
   const targetUrl = useSupabaseEdgeFunction ? getSupabaseEdgeUrl() : getAiProxyUrl();
 
   try {
@@ -129,6 +132,7 @@ const invokeGeminiText = async ({ model, contents, config }: GeminiProxyRequest)
       const message = typeof payload?.error === 'string'
         ? payload.error
         : `Gemini request failed with status ${response.status}.`;
+      onFailure?.(response.status, message);
       handleGeminiError(useSupabaseEdgeFunction ? 'Supabase Gemini Function Error:' : 'Gemini Proxy Error:', message, response.status);
       return null;
     }
@@ -136,6 +140,7 @@ const invokeGeminiText = async ({ model, contents, config }: GeminiProxyRequest)
     clearAiFailure();
     return typeof payload?.text === 'string' ? payload.text : null;
   } catch (error) {
+    onFailure?.(0, extractGeminiErrorMessage(error));
     handleGeminiError(useSupabaseEdgeFunction ? 'Supabase Gemini Function Error:' : 'Gemini Proxy Error:', error);
     return null;
   }
@@ -248,7 +253,10 @@ export const getAiDailyVerse = async (date = new Date()): Promise<{ reference: s
 
     if (!text) return null;
     const verseData = JSON.parse(text);
-    if (verseData?.reference !== reference || typeof verseData.text !== 'string' || !verseData.text.trim()) return null;
+    const normalizeRef = (value: string) => value.trim().toLowerCase().replace(/\s*[–—-]\s*/g, '-');
+    if (typeof verseData?.reference !== 'string' || normalizeRef(verseData.reference) !== normalizeRef(reference)
+        || typeof verseData.text !== 'string' || !verseData.text.trim()) return null;
+    verseData.reference = reference;
 
     try {
       localStorage.setItem(CACHE_KEY, JSON.stringify({
@@ -283,88 +291,69 @@ export interface DevotionalResponse {
   content: string;
   prayer: string;
   reflectionQuestion: string;
+  cardReflection?: string;
   seasonId?: string;
   calendarTag?: string;
 }
 
-export const generateDevotional = async (params: DevotionalParams | string): Promise<DevotionalResponse | null> => {
-  if (!canUseAi()) {
-    console.error(getAiErrorMessage());
-    return null;
+type DevotionResult = { devotion: DevotionalResponse } | { error: string };
+
+function devotionFailureMessage(status: number, message: string): string {
+  if (status === 429 || /quota|resource.exhausted|rate.limit|too many requests/i.test(message)) {
+    return 'The AI service has reached its request limit. Try again later.';
   }
-
-  let context: any = {};
-  if (typeof params === 'string') {
-    context = {
-      theme: params,
-      date: new Date().toISOString().split('T')[0],
-      seasonId: 'ORDINARY_TIME',
-      calendarTag: 'Ordinary Day'
-    };
-  } else {
-    context = { ...params };
-    if (!context.theme && context.topic) {
-      context.theme = context.topic;
-    }
-    if (!context.date) context.date = new Date().toISOString().split('T')[0];
-    if (!context.seasonId) context.seasonId = 'ORDINARY_TIME';
+  if (status === 0) return 'The app could not reach the AI service. Check your connection and try again.';
+  if (status === 401 || status === 403 || /api.key|permission.denied/i.test(message)) {
+    return 'The AI service rejected the app’s credentials.';
   }
+  return 'The AI service could not complete the request. Please try again.';
+}
 
-  const systemPrompt = `You are a Christian devotional writer for a ministry mobile app.
-You will receive a JSON object with:
+export const generateDevotional = async (params: DevotionalParams | string): Promise<DevotionResult> => {
+  // Each explicit retry must reach the service, even after a previous credential error.
+  const input: DevotionalParams = typeof params === 'string' ? { theme: params } : params;
+  const context = {
+    ...input,
+    theme: input.theme || input.topic,
+    date: input.date || DailyVersePlan.localDateKey(),
+    seasonId: input.seasonId || 'ORDINARY_TIME',
+  };
 
-date (YYYY-MM-DD)
-scripture (Bible verse reference, e.g. "Matthew 28:5-6")
-theme (short phrase)
-seasonId (e.g. LENT, HOLY_WEEK, EASTER, ADVENT, CHRISTMAS, ORDINARY_TIME)
-calendarTag (e.g. "Ash Wednesday", "Good Friday", "Resurrection Sunday", "Ordinary Day").
+  const systemPrompt = `Write a warm, Christ-centered daily devotion for a Methodist congregation.
+Use the requested passage, or choose a Bible passage if only a topic was given. Put its reference alone in scripture.
+Use a brief title. Write 100–140 words of pastoral reflection in content, with one concrete application.
+Include one reflection question and one complete prayer of up to 16 words ending with Amen.
+For cardReflection, express the main thought and application in 25–35 words. Write complete sentences that stand alone.
+When the request names a Christian observance, relate the reading to it.`;
+  const requiredReading = ['title', 'scripture', 'content', 'reflectionQuestion', 'prayer'];
+  const fields = [...requiredReading, 'cardReflection'];
+  let error = 'The AI service returned an incomplete devotion. Please try again.';
+  const text = await invokeGeminiText({
+    model: 'gemini-2.5-flash',
+    contents: JSON.stringify(context),
+    config: {
+      systemInstruction: systemPrompt,
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: Object.fromEntries(fields.map(key => [key, { type: Type.STRING }])),
+        required: fields,
+      },
+    },
+  }, (status, detail) => { error = devotionFailureMessage(status, detail); });
 
-Write a daily devotional suitable for display on a mobile phone.
-
-Requirements:
-
-Use the given scripture as the main text.
-If calendarTag is a special day (Good Friday, Easter, Christmas, etc.), mention it in the content.
-Main devotional content length: 120-200 words.
-Include a short prayer (1-3 sentences).
-Include one reflection question.
-Tone: biblical, pastoral, encouraging, Jesus-centered.
-
-Respond only in valid JSON with the following fields:
-
-date
-title
-scripture
-content
-prayer
-reflectionQuestion
-seasonId
-calendarTag`;
-
+  if (!text) return { error };
   try {
-    const text = await invokeGeminiText({
-      model: 'gemini-2.5-flash',
-      contents: JSON.stringify(context),
-      config: {
-        systemInstruction: systemPrompt,
-        responseMimeType: 'application/json'
-      }
-    });
-
-    if (!text) return null;
-
-    try {
-      const devotion = JSON.parse(text);
-      const requiredText = ['title', 'scripture', 'content', 'prayer', 'reflectionQuestion'];
-      if (!requiredText.every(key => typeof devotion?.[key] === 'string' && devotion[key].trim())) return null;
-      return { ...context, ...devotion, date: context.date };
-    } catch {
-      console.error("The devotional response was not valid JSON.");
-      return null;
-    }
-  } catch (error) {
-    handleGeminiError("Gemini API Error:", error);
-    return null;
+    const reading = JSON.parse(text);
+    if (!requiredReading.every(key => typeof reading?.[key] === 'string' && reading[key].trim())) return { error };
+    return { devotion: {
+      date: context.date, seasonId: context.seasonId, calendarTag: input.calendarTag,
+      title: reading.title, scripture: input.scripture || reading.scripture,
+      content: reading.content, reflectionQuestion: reading.reflectionQuestion, prayer: reading.prayer,
+      cardReflection: typeof reading.cardReflection === 'string' ? reading.cardReflection.trim() : undefined,
+    } };
+  } catch {
+    return { error };
   }
 };
 
