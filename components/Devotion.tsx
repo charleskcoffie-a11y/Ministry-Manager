@@ -3,6 +3,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Heart, Sparkles, Loader2, Save, Calendar, Filter, ChevronRight, BookOpen, Sun, Moon, Leaf, Snowflake, Lightbulb, ArrowLeft, Share2, FileDown } from 'lucide-react';
 import { generateDevotional, DevotionalResponse } from '../services/geminiService';
 import { supabase } from '../supabaseClient';
+import DevotionShareCards from './DevotionShareCards';
 import { getPreparedDevotion } from '../utils/preparedDevotions';
 import { useLocalDay } from '../hooks/useLocalDay';
 import { DailyVersePlan } from '../utils/dailyVersePlan';
@@ -812,7 +813,8 @@ Prayer: ${generatedContent.prayer}
                 {/* Footer Actions */}
                 <div className="bg-gray-50 px-8 py-4 flex flex-col sm:flex-row justify-between items-center border-t border-gray-100 gap-4">
                     <span className="text-sm text-gray-400 italic">Rev C K. Coffie</span>
-                    <div className="flex gap-3 w-full sm:w-auto">
+                    <div className="flex flex-wrap justify-center gap-2 w-full sm:w-auto">
+                        <DevotionShareCards devotion={generatedContent} />
                         <button 
                             onClick={handleReset}
                             className="flex-1 sm:flex-none px-6 py-3 border border-gray-300 bg-white rounded-lg text-gray-700 hover:bg-gray-50 font-medium"
@@ -822,7 +824,7 @@ Prayer: ${generatedContent.prayer}
                         <button 
                             onClick={handleShare} 
                             disabled={sharing} 
-                            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-gradient-to-r from-green-600 to-emerald-600 text-white rounded-lg hover:from-green-700 hover:to-emerald-700 font-medium shadow-sm transition-colors"
+                            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-3 bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-100 font-medium shadow-sm transition-colors"
                         >
                             {sharing ? <Loader2 className="w-4 h-4 animate-spin"/> : <Share2 className="w-4 h-4"/>}
                             Share as PDF
