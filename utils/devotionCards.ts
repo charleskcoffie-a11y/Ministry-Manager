@@ -10,10 +10,10 @@ const contentTop = 183;
 
 
 const styles = {
-  title: { font: 'bold 68px Georgia, serif', height: 82, color: '#111827' },
-  scripture: { font: 'italic 46px Georgia, serif', height: 59, color: '#7f1d1d' },
-  body: { font: '48px Arial, sans-serif', height: 60, color: '#111827' },
-  label: { font: 'bold 29px Arial, sans-serif', height: 47, color: '#7f1d1d' },
+  title: { font: 'bold 68px Georgia, serif', height: 82, color: '#203837' },
+  scripture: { font: 'italic 46px Georgia, serif', height: 59, color: '#22594e' },
+  body: { font: '48px Arial, sans-serif', height: 60, color: '#203837' },
+  label: { font: 'bold 29px Arial, sans-serif', height: 47, color: '#22594e' },
 };
 type Style = keyof typeof styles;
 
@@ -76,16 +76,23 @@ export async function createDevotionCard(devotion: DevotionalResponse): Promise<
   const dateLabel = Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('en-CA', {
     weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'
   });
-  ctx.fillStyle = '#f3f4f6';
+  ctx.fillStyle = '#f1ead8';
   ctx.fillRect(0, 0, width, height);
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = '#f9f5e9';
   ctx.beginPath();
   ctx.roundRect(22, 26, width - 44, height - 52, 38);
   ctx.fill();
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = '#153e39';
+  ctx.fillRect(22, 26, width - 44, 137);
+  ctx.fillStyle = '#d9af6a';
+  ctx.fillRect(width / 2 - 28, 102, 56, 3);
+  ctx.restore();
   ctx.textBaseline = 'top';
   ctx.textAlign = 'center';
   ctx.font = 'bold 27px Arial, sans-serif';
-  ctx.fillStyle = '#687181';
+  ctx.fillStyle = '#fff8e6';
   ctx.fillText('SCRIPTURE DEVOTION', width / 2, 69);
   ctx.font = '31px Georgia, serif';
   ctx.fillText(dateLabel, width / 2, 114);
@@ -113,14 +120,14 @@ export async function createDevotionCard(devotion: DevotionalResponse): Promise<
       ctx.font = font;
       const rows = scale === 0.7 ? fitLines(ctx, value, limit) : wrap(ctx, value.replace(/\s+/g, ' ').trim());
       for (const row of rows) {
-        lines.push({ row, font, color: index === 4 || index === 5 ? '#1e4081' : index === 6 ? '#111827' : styles[style].color, y, index });
+        lines.push({ row, font, color: index === 4 || index === 5 ? '#204b41' : index === 6 ? '#203837' : styles[style].color, y, index });
         y += Math.ceil(styles[style].height * scale);
       }
       regions.push({top, bottom: y});
       y += gap;
     }
     if (y > 1778) continue;
-    ctx.fillStyle = '#ef4444';
+    ctx.fillStyle = '#be9654';
     ctx.fillRect(width / 2 - 40, regions[0].bottom + 7, 80, 5);
     const panel = (top: number, bottom: number, color: string) => {
       ctx.fillStyle = color;
@@ -128,16 +135,16 @@ export async function createDevotionCard(devotion: DevotionalResponse): Promise<
       ctx.roundRect(inset - 24, top - 12, textWidth + 48, bottom - top + 28, 17);
       ctx.fill();
     };
-    panel(regions[1].top, regions[1].bottom, '#fff1f2');
-    ctx.fillStyle = '#ef4444';
+    panel(regions[1].top, regions[1].bottom, '#f0e7d2');
+    ctx.fillStyle = '#be9654';
     ctx.fillRect(inset - 24, regions[1].top - 12, 7, regions[1].bottom - regions[1].top + 28);
-    panel(regions[4].top, regions[5].bottom, '#eff6ff');
-    panel(regions[6].top, regions[7].bottom, '#f3f4f6');
+    panel(regions[4].top, regions[5].bottom, '#e7efe6');
+    panel(regions[6].top, regions[7].bottom, '#f1ead8');
     for (const [i, label] of [[4, 'Reflection'], [6, 'Prayer']] as const) {
       ctx.save();
       ctx.translate(inset, regions[i].top);
       ctx.scale(1.35, 1.35);
-      ctx.strokeStyle = label === 'Prayer' ? '#ef4444' : '#2563eb';
+      ctx.strokeStyle = label === 'Prayer' ? '#be9654' : '#326c5d';
       ctx.lineWidth = 2;
       ctx.beginPath();
       for (const [op, p] of devotionIcons[label]) {
@@ -157,9 +164,9 @@ export async function createDevotionCard(devotion: DevotionalResponse): Promise<
     break;
   }
 
-  ctx.fillStyle = '#e5e7eb';
+  ctx.fillStyle = '#bba87a';
   ctx.fillRect(inset, 1806, textWidth, 2);
-  ctx.fillStyle = '#596474';
+  ctx.fillStyle = '#28564b';
   ctx.font = 'italic 36px Georgia, serif';
   ctx.textAlign = 'center';
   ctx.fillText('Rev C. K. Coffie', width / 2, 1826);
