@@ -5,6 +5,7 @@ import { generateDevotional, DevotionalResponse } from '../services/geminiServic
 import { supabase } from '../supabaseClient';
 import DevotionShareCards from './DevotionShareCards';
 import { getPreparedDevotion } from '../utils/preparedDevotions';
+import { SpecialDay, specialDayFor, upcomingSpecialDays } from '../utils/churchCalendar';
 import { useLocalDay } from '../hooks/useLocalDay';
 import { DailyVersePlan } from '../utils/dailyVersePlan';
 import { getVerseByReference } from '../services/dailyVerseService';
@@ -14,7 +15,6 @@ import { useLocation } from 'react-router-dom';
 // --- Configuration Data ---
 const DEVOTION_CONFIG = {
   settings: {
-    year: 2026,
     allowDateFilter: true,
     allowSeasonFilter: true
   },
@@ -27,57 +27,6 @@ const DEVOTION_CONFIG = {
     { id: "ORDINARY_TIME", name: "Ordinary Time", icon: Leaf, color: "text-green-600", bg: "bg-green-50" },
     { id: "ADVENT", name: "Advent", icon: Snowflake, color: "text-blue-600", bg: "bg-blue-50" },
     { id: "CHRISTMAS", name: "Christmas Season", icon: StarIcon, color: "text-yellow-400", bg: "bg-slate-800" }
-  ],
-  // Special fixed date plans can still live here
-  specialDays: [
-    {
-      date: "2026-01-01",
-      scripture: "Psalm 90:12",
-      theme: "Number Our Days",
-      seasonId: "ORDINARY_TIME",
-      calendarTag: "New Year’s Day",
-      importance: "special"
-    },
-    {
-      date: "2026-02-18",
-      scripture: "Joel 2:12-13",
-      theme: "Return to Me",
-      seasonId: "LENT",
-      calendarTag: "Ash Wednesday",
-      importance: "major"
-    },
-    {
-      date: "2026-03-29",
-      scripture: "Matthew 21:1-11",
-      theme: "Welcoming the King",
-      seasonId: "HOLY_WEEK",
-      calendarTag: "Palm Sunday",
-      importance: "major"
-    },
-    {
-      date: "2026-04-03",
-      scripture: "Isaiah 53:4-6",
-      theme: "The Suffering Servant",
-      seasonId: "HOLY_WEEK",
-      calendarTag: "Good Friday",
-      importance: "major"
-    },
-    {
-      date: "2026-04-05",
-      scripture: "Matthew 28:5-6",
-      theme: "He Is Risen",
-      seasonId: "EASTER",
-      calendarTag: "Resurrection Sunday",
-      importance: "major"
-    },
-    {
-      date: "2026-12-25",
-      scripture: "Luke 2:10-11",
-      theme: "Good News of Great Joy",
-      seasonId: "CHRISTMAS",
-      calendarTag: "Christmas Day",
-      importance: "major"
-    }
   ]
 };
 
@@ -135,7 +84,7 @@ const Devotion: React.FC = () => {
     const targetDate = mode === 'today' ? todayStr : selectedDate;
     
     // 1. Check special days first
-    const specialMatch = DEVOTION_CONFIG.specialDays.find(p => p.date === targetDate);
+    const specialMatch = specialDayFor(targetDate);
     if (specialMatch) return specialMatch;
 
     // 2. Use Daily Verse Plan for normal days
@@ -173,11 +122,13 @@ const Devotion: React.FC = () => {
       return () => { current = false; };
   }, [activePlan]);
 
-  // Find entries for a season (currently only using special days for list, could expand)
+  // Special days of the chosen season, from the past two weeks onward
   const seasonEntries = useMemo(() => {
     if (!selectedSeasonId) return [];
-    return DEVOTION_CONFIG.specialDays.filter(p => p.seasonId === selectedSeasonId);
-  }, [selectedSeasonId]);
+    const from = new Date(`${todayStr}T00:00:00`);
+    from.setDate(from.getDate() - 14);
+    return upcomingSpecialDays(DailyVersePlan.localDateKey(from)).filter(p => p.seasonId === selectedSeasonId);
+  }, [selectedSeasonId, todayStr]);
 
   const getSeasonInfo = (id: string) => DEVOTION_CONFIG.seasons.find(s => s.id === id);
 
@@ -359,7 +310,7 @@ Prayer: ${generatedContent.prayer}
 
   // --- Render Components ---
 
-  const renderFlashCard = (plan: typeof DEVOTION_CONFIG.specialDays[0]) => {
+  const renderFlashCard = (plan: Omit<SpecialDay, 'seasonId' | 'importance'> & { seasonId: string; importance: string }) => {
       const season = getSeasonInfo(plan.seasonId);
       const SeasonIcon = season?.icon || Leaf;
 
