@@ -1,15 +1,16 @@
 
-import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import * as React from 'react';
 import { supabase } from '../supabaseClient';
 import { StandingOrder } from '../types';
 import { 
   Search, BookOpen, ChevronRight, ChevronLeft, Bot, FileText, X, ArrowLeft, 
-  AlignJustify, Scale, Bookmark, Gavel, ScrollText, CheckCircle2, 
-  Library, PanelLeftClose
+  Scale, Bookmark, Gavel, ScrollText, CheckCircle2, 
+  Library, PanelLeftClose, Maximize2
 } from 'lucide-react';
 import { explainStandingOrder } from '../services/geminiService';
 import { useLocation, useNavigate } from 'react-router-dom';
+import ConstitutionReader from './ConstitutionReader';
 
 interface DocContent {
   id: string;
@@ -112,6 +113,7 @@ const StandingOrders = () => {
 
   const [parsing, setParsing] = useState(false);
   const [showFullDoc, setShowFullDoc] = useState(false);
+  const [showWholePassage, setShowWholePassage] = useState(false);
   const [navCollapsed, setNavCollapsed] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState(initialQuery);
@@ -133,9 +135,6 @@ const StandingOrders = () => {
   const [showDocBookmarksOnly, setShowDocBookmarksOnly] = useState(false);
   const [bookmarkNoteDraft, setBookmarkNoteDraft] = useState('');
   const [bookmarksReadyForSync, setBookmarksReadyForSync] = useState(false);
-
-  // Initialize ref explicitly
-  const fullDocViewRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const newSearch = searchQuery ? `q=${encodeURIComponent(searchQuery)}` : '';
@@ -412,6 +411,10 @@ const StandingOrders = () => {
   }, [selectedDocItem, docBookmarkMap, docVersion]);
 
   useEffect(() => {
+    setShowWholePassage(false);
+  }, [selectedDocItem?.id, searchQuery]);
+
+  useEffect(() => {
     if (!selectedDocItem) {
       setBookmarkNoteDraft('');
       return;
@@ -646,127 +649,18 @@ const StandingOrders = () => {
   const selectedDocExcerptText = selectedDocItem ? getDocExcerptText(selectedDocItem.text) : '';
   const isSelectedDocBookmarked = selectedDocItem ? docBookmarkMap.has(selectedDocItem.id) : false;
 
-  useEffect(() => {
-    if (!showFullDoc || !docMode || !selectedDocItem) return;
-
-    const container = fullDocViewRef.current;
-    if (!container) return;
-
-    const scrollToSelected = () => {
-      // For split multi-match items, scroll to the base item ID
-      const baseId = selectedDocItem.id.includes('-so-match-')
-        ? selectedDocItem.id.split('-so-match-')[0]
-        : selectedDocItem.id;
-
-      const target = document.getElementById(baseId);
-      if (!target) {
-        console.warn('Scroll target not found:', baseId);
-        return;
-      }
-
-      // Use requestAnimationFrame to ensure layout is complete
-      requestAnimationFrame(() => {
-        const containerRect = container.getBoundingClientRect();
-        const targetRect = target.getBoundingClientRect();
-        const scrollOffset = targetRect.top - containerRect.top - 112;
-        container.scrollTop += scrollOffset;
-
-        // Add highlight style
-        target.style.backgroundColor = 'rgb(254, 252, 231)'; // amber-50
-        target.style.boxShadow = '0 0 0 1px rgb(251, 191, 36)'; // ring-amber-300
-      });
-    };
-
-    // Delay slightly to ensure DOM is ready
-    const timer = window.setTimeout(scrollToSelected, 100);
-    return () => window.clearTimeout(timer);
-  }, [showFullDoc, docMode, selectedDocItem, docContent]);
+  const closeFullDoc = useCallback(() => setShowFullDoc(false), []);
 
   if (showFullDoc && docMode) {
     return (
-      <div className="relative min-h-[70vh] overflow-hidden rounded-[2rem] border border-stone-200/80 bg-[radial-gradient(circle_at_top_right,_rgba(217,119,6,0.12),_transparent_24%),linear-gradient(135deg,_#f8fafc_0%,_#fffbeb_45%,_#ffffff_100%)] shadow-[0_35px_100px_rgba(15,23,42,0.14)] animate-fade-in md:h-[calc(100vh-100px)]">
-        <div className="pointer-events-none absolute inset-0">
-          <div className="absolute -top-10 right-8 h-48 w-48 rounded-full bg-amber-200/30 blur-3xl" />
-          <div className="absolute bottom-0 left-0 h-64 w-64 rounded-full bg-slate-200/40 blur-3xl" />
-        </div>
-
-        <div className="relative flex h-full flex-col">
-          <div className="border-b border-stone-200/80 bg-white/80 px-5 py-5 backdrop-blur-xl md:px-8">
-            <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-              <div className="flex flex-col gap-4 md:flex-row md:items-start md:gap-5">
-                <button
-                  onClick={() => setShowFullDoc(false)}
-                  className="inline-flex items-center gap-2 self-start rounded-full border border-stone-200 bg-white px-4 py-2 text-sm font-semibold text-stone-600 shadow-sm transition hover:border-stone-300 hover:bg-stone-50"
-                >
-                  <ArrowLeft className="w-4 h-4" /> Back to Search
-                </button>
-                <div>
-                  <div className="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-[0.26em] text-amber-700">
-                    <span className="rounded-full bg-amber-100 px-3 py-1 text-[11px] text-amber-800">Full Constitution</span>
-                    {selectedDocItem?.page && (
-                      <span className="rounded-full border border-stone-200 bg-white px-3 py-1 text-[11px] text-stone-600">Page {selectedDocItem.page}</span>
-                    )}
-                  </div>
-                  <h2 className="mt-3 text-3xl font-serif font-bold text-slate-900 md:text-4xl">Full Context Reader</h2>
-                  <p className="mt-2 max-w-2xl text-sm leading-6 text-stone-600 md:text-base">
-                    Read the constitution in a calmer paper-style layout. The selected search result is highlighted automatically so you can keep context while reading.
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 sm:flex">
-                <div className="rounded-2xl border border-stone-200 bg-white/90 px-4 py-3 shadow-sm">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-stone-400">Passages</p>
-                  <p className="mt-1 text-lg font-semibold text-slate-900">{docContent.length}</p>
-                </div>
-                <div className="rounded-2xl border border-stone-200 bg-white/90 px-4 py-3 shadow-sm">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-stone-400">Pages</p>
-                  <p className="mt-1 text-lg font-semibold text-slate-900">{indexedPageCount || 'N/A'}</p>
-                </div>
-                <div className="rounded-2xl border border-stone-200 bg-white/90 px-4 py-3 shadow-sm col-span-2 sm:col-span-1">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-stone-400">Jump Target</p>
-                  <p className="mt-1 text-sm font-semibold text-slate-900">{selectedDocItem ? selectedDocSummaryLabel : 'Manual reading'}</p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex-1 overflow-y-auto px-4 py-5 md:px-8 md:py-8" ref={fullDocViewRef}>
-            <div className="mx-auto max-w-5xl rounded-[2rem] border border-stone-200/80 bg-white/75 p-3 shadow-[0_25px_80px_rgba(15,23,42,0.10)] backdrop-blur">
-              <div className="rounded-[30px] border border-stone-200 bg-[linear-gradient(180deg,_#fffdf8_0%,_#ffffff_100%)] px-6 py-8 md:px-12 md:py-12">
-                <div className="mb-10 border-b border-stone-200 pb-6">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.28em] text-stone-400">Constitution Reading Copy</p>
-                  <h3 className="mt-3 text-2xl font-serif font-bold text-slate-900 md:text-3xl">Full Text Reference</h3>
-                  <p className="mt-2 max-w-2xl text-sm leading-6 text-stone-600">
-                    This view is meant for extended reading. Search results remain highlighted so you can scan surrounding clauses without losing your place.
-                  </p>
-                </div>
-
-                {docContent.length === 0 && (
-                  <p className="mt-10 text-center font-serif text-xl italic text-stone-400">No content loaded.</p>
-                )}
-
-                {docContent.map((item, index) => (
-                  <div
-                    key={item.id}
-                    id={item.id}
-                    className={`scroll-mt-28 mb-7 rounded-[24px] px-5 py-5 transition-all duration-500 md:px-7 ${selectedDocItem?.id === item.id ? 'bg-amber-50/80 ring-1 ring-amber-200 shadow-sm' : ''}`}
-                  >
-                    {item.page && index > 0 && docContent[index - 1].page !== item.page && (
-                      <div className="my-8 flex items-center gap-4 opacity-70">
-                        <div className="h-px flex-1 bg-stone-300" />
-                        <span className="rounded-full border border-stone-200 bg-white px-3 py-1 text-[11px] font-bold uppercase tracking-[0.24em] text-stone-500">Page {item.page}</span>
-                        <div className="h-px flex-1 bg-stone-300" />
-                      </div>
-                    )}
-                    <p className="whitespace-pre-wrap font-serif text-[1.2rem] leading-[2rem] tracking-[0.01em] text-stone-700 md:text-[1.25rem] md:leading-[2.2rem]">{getHighlightedFullDocText(item.text)}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      <ConstitutionReader
+        passages={docContent}
+        title={docVersion === 'draft' ? 'Draft Constitution' : 'Constitution'}
+        fileName={docFileName}
+        selectedPassage={selectedDocItem}
+        renderText={getHighlightedFullDocText}
+        onClose={closeFullDoc}
+      />
     );
   }
 
@@ -895,6 +789,17 @@ const StandingOrders = () => {
                     className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-bold uppercase tracking-[0.18em] transition ${showDocBookmarksOnly ? 'border-amber-200 bg-amber-50 text-amber-700' : 'border-stone-200 bg-white text-stone-600 hover:border-stone-300 hover:bg-stone-50'}`}
                   >
                     <Bookmark className={`w-3.5 h-3.5 ${showDocBookmarksOnly ? 'fill-amber-600' : ''}`} /> Bookmarks ({docBookmarks.length})
+                  </button>
+                )}
+                {docMode && docContent.length > 0 && (
+                  <button
+                    onClick={() => {
+                      setSelectedDocItem(null);
+                      setShowFullDoc(true);
+                    }}
+                    className="inline-flex items-center gap-2 rounded-full border border-slate-900 bg-slate-900 px-4 py-2 text-xs font-bold uppercase tracking-[0.18em] text-white transition hover:bg-slate-800"
+                  >
+                    <Maximize2 className="w-3.5 h-3.5" /> Full Screen
                   </button>
                 )}
               </div>
@@ -1042,9 +947,9 @@ const StandingOrders = () => {
                                         setShowFullDoc(true);
                                       }}
                                       className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-white px-2 py-1 text-[8px] font-bold uppercase tracking-[0.16em] text-stone-600 transition hover:border-stone-300 hover:bg-stone-50"
-                                      title="Read this result in full-page context"
+                                      title="Read this result in the full-screen document"
                                     >
-                                      <AlignJustify className="w-3 h-3" /> Full Page
+                                      <Maximize2 className="w-3 h-3" /> Expand
                                     </button>
                                     <ChevronRight className="w-3.5 h-3.5 shrink-0 text-stone-400 transition-transform group-hover:translate-x-0.5" />
                                   </div>
@@ -1166,7 +1071,7 @@ const StandingOrders = () => {
                           onClick={() => setShowFullDoc(true)}
                           className="inline-flex items-center gap-2 rounded-full border border-stone-200 bg-white px-5 py-3 text-sm font-semibold text-stone-700 transition hover:border-stone-300 hover:bg-stone-50"
                         >
-                          <AlignJustify className="w-4 h-4" /> Read Full Page
+                          <Maximize2 className="w-4 h-4" /> Read Full Screen
                         </button>
                         <button
                           onClick={() => toggleDocBookmark(selectedDocItem)}
@@ -1199,7 +1104,17 @@ const StandingOrders = () => {
                         )}
                       </div>
 
-                      <p className="whitespace-pre-wrap font-serif text-[1.2rem] leading-[2rem] tracking-[0.01em] text-stone-700 md:text-[1.25rem] md:leading-[2.2rem]">{selectedDocExcerptText}</p>
+                      <p className="whitespace-pre-wrap font-serif text-[1.2rem] leading-[2rem] tracking-[0.01em] text-stone-700 md:text-[1.25rem] md:leading-[2.2rem]">{showWholePassage ? getHighlightedFullDocText(selectedDocItem.text) : selectedDocExcerptText}</p>
+
+                      {selectedDocExcerptText !== selectedDocItem.text && (
+                        <button
+                          onClick={() => setShowWholePassage(prev => !prev)}
+                          aria-expanded={showWholePassage}
+                          className="mt-6 inline-flex items-center gap-2 rounded-full border border-stone-200 bg-white px-5 py-3 text-sm font-semibold text-stone-700 transition hover:border-stone-300 hover:bg-stone-50"
+                        >
+                          {showWholePassage ? 'Show less' : 'Show whole passage'}
+                        </button>
+                      )}
                     </div>
                   </article>
 
@@ -1252,7 +1167,7 @@ const StandingOrders = () => {
                         )}
                         <div className="rounded-2xl border border-stone-200 bg-stone-50 px-4 py-3">
                           <p className="font-semibold text-slate-900">Context jump</p>
-                          <p className="mt-1">Use Full Context to read surrounding pages without losing this selected clause.</p>
+                          <p className="mt-1">Use Read Full Screen to see the surrounding pages without losing this selected clause.</p>
                         </div>
                         <div className="rounded-2xl border border-stone-200 bg-stone-50 px-4 py-3">
                           <p className="font-semibold text-slate-900">Selected reference</p>
