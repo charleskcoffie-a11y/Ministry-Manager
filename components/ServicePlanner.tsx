@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   ArrowDown, ArrowUp, BookOpen, ChevronLeft, Copy, CopyPlus, ListOrdered, Loader2, MessageCircle, Music,
@@ -13,7 +13,7 @@ import {
   SERVICE_ORDERS, applySermon, changeOrder, defaultOrderFor, findOrder, hasCommunion, newItem, orderItems,
   planToText, toggleCommunion, type ServiceItem, type ServiceItemKind, type ServicePlan,
 } from '../utils/serviceOrders';
-import { deleteServicePlan, loadServicePlans, saveServicePlan } from '../utils/servicePlans';
+import { deleteServicePlan, loadServicePlans, saveServicePlan, servicePlanDraftKey } from '../utils/servicePlans';
 
 const field = 'w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 outline-none';
 const label = 'block text-sm font-semibold text-slate-600 dark:text-slate-300 mb-1';
@@ -24,10 +24,9 @@ const plain = `${action} border border-slate-200 dark:border-slate-600 bg-white 
 const iconButton = 'p-2 rounded-lg text-slate-500 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-30';
 
 // Looking up a hymn on another page must not lose a half-written plan.
-const DRAFT_KEY = 'ministryManager.servicePlanDraft';
-const readDraft = (): ServicePlan | null => {
+const readDraft = (key: string): ServicePlan | null => {
   try {
-    return JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null');
+    return JSON.parse(sessionStorage.getItem(key) || 'null');
   } catch {
     return null;
   }
@@ -54,24 +53,35 @@ const ServicePlanner: React.FC = () => {
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
+  const draftKey = useRef('');
+  const latestPlan = useRef(plan);
+  latestPlan.current = plan;
 
   const load = async () => {
     setLoading(true);
     setLoadFailed(false);
     try {
-      const result = await loadServicePlans();
+      const [result, key] = await Promise.all([loadServicePlans(), servicePlanDraftKey()]);
+      draftKey.current = key;
       setPlans(result.plans);
       setDeviceOnly(result.deviceOnly);
       // Links from the programs calendar open one plan, or start one for a day.
       const wanted = result.plans.find(saved => saved.id === params.get('plan'));
       const date = params.get('date');
-      const draft = readDraft();
-      if (draft && ((!params.get('plan') && !date) || draft.id === params.get('plan'))) {
+      const draft = readDraft(key);
+      const sameService = draft && (wanted ? draft.id === wanted.id : !date || draft.service_date === date);
+      if (draft && (sameService || window.confirm(
+        `You have unsaved changes to the plan for ${formatDay(draft.service_date, { day: 'numeric', month: 'long' })}. Go back to it? Cancel discards them.`))) {
         setPlan(draft);
         setDirty(true);
         setNotice('Your unsaved changes were kept. Press Save when you are ready.');
-      } else if (wanted) setPlan(wanted);
-      else if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) setPlan(blankPlan(date, result.plans[0]));
+      } else {
+        sessionStorage.removeItem(key);
+        if (wanted) setPlan(wanted);
+        else if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) setPlan(blankPlan(date, result.plans[0]));
+      }
+      // The link has done its work. Left in place, Back would start the plan again.
+      setParams({}, { replace: true });
     } catch (error) {
       console.error('Could not load service plans:', error);
       setLoadFailed(true);
@@ -94,7 +104,7 @@ const ServicePlanner: React.FC = () => {
   }, [dirty]);
 
   useEffect(() => {
-    if (dirty && plan) sessionStorage.setItem(DRAFT_KEY, JSON.stringify(plan));
+    if (dirty && plan) sessionStorage.setItem(draftKey.current, JSON.stringify(plan));
   }, [dirty, plan]);
 
   const open = (next: ServicePlan, unsaved = false) => {
@@ -105,7 +115,7 @@ const ServicePlanner: React.FC = () => {
 
   const close = () => {
     if (dirty && !window.confirm('Leave without saving your changes?')) return;
-    if (dirty) sessionStorage.removeItem(DRAFT_KEY);
+    if (dirty) sessionStorage.removeItem(draftKey.current);
     setPlan(null);
     setDirty(false);
     setNotice('');
@@ -145,14 +155,18 @@ const ServicePlanner: React.FC = () => {
   };
 
   const save = async () => {
+    const snapshot = plan!;
     setSaving(true);
     try {
-      setDeviceOnly(await saveServicePlan(plan!));
-      setPlans(current => [plan!, ...current.filter(saved => saved.id !== plan!.id)]
+      setDeviceOnly(await saveServicePlan(snapshot));
+      setPlans(current => [snapshot, ...current.filter(saved => saved.id !== snapshot.id)]
         .sort((a, b) => b.service_date.localeCompare(a.service_date)));
-      sessionStorage.removeItem(DRAFT_KEY);
-      setDirty(false);
-      setNotice('Saved.');
+      // Anything typed while the save was running still needs saving.
+      if (latestPlan.current === snapshot) {
+        sessionStorage.removeItem(draftKey.current);
+        setDirty(false);
+        setNotice('Saved.');
+      }
     } catch (error) {
       console.error('Could not save the service plan:', error);
       setNotice('The plan could not be saved. Check your internet connection and try again.');
@@ -199,7 +213,7 @@ const ServicePlanner: React.FC = () => {
             <h1 className="text-3xl font-bold text-slate-900 dark:text-white">Service Planner</h1>
             <p className="text-slate-500 dark:text-slate-400">Sermon, hymns, readings and order of service on one page.</p>
           </div>
-          <button type="button" onClick={() => open(blankPlan(nextSunday(), plans[0]))}
+          <button type="button" disabled={loading || loadFailed} onClick={() => open(blankPlan(nextSunday(), plans[0]))}
             className={`${action} bg-indigo-600 text-white hover:bg-indigo-700`}><Plus className="w-5 h-5" /> Plan a service</button>
         </div>
         {deviceNotice}

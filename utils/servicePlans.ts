@@ -7,10 +7,12 @@ const TABLE = 'service_plans';
 
 const isMissingTable = (error: { code?: string } | null) => error?.code === 'PGRST205' || error?.code === '42P01';
 
-const storageKey = async () => {
-  const { data } = await supabase.auth.getSession();
-  return `ministryManager.servicePlans.${data.session?.user.id ?? 'local'}`;
-};
+const currentUserId = async () => (await supabase.auth.getSession()).data.session?.user.id ?? 'local';
+
+const storageKey = async () => `ministryManager.servicePlans.${await currentUserId()}`;
+
+/** Where this user's unsaved plan is kept, so that nobody else signing in on this browser sees it. */
+export const servicePlanDraftKey = async () => `ministryManager.servicePlanDraft.${await currentUserId()}`;
 
 const readLocal = (key: string): ServicePlan[] => {
   try {
