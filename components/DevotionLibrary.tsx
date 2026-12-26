@@ -64,7 +64,7 @@ export default function DevotionLibrary({ library, week, style, today, onOpen }:
         {week.writing && <p role="status" className="mt-3 text-sm text-gray-600">
           Writing {formatDay(week.writing)}. Keep this page open until the week is ready.</p>}
         {week.error && <p role="alert" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-          {week.error} The days already written are saved.</p>}
+          {week.error}</p>}
         <ul className="mt-4 divide-y divide-gray-100">
           {days.map(day => {
             const saved = library.find(day.date, day.scripture, style);

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DevotionalResponse } from '../services/geminiService';
-import { deleteDevotion, listDevotions, saveDevotion, toSaved, type SavedDevotion } from '../services/devotionLibrary';
+import { currentOwner, deleteDevotion, listDevotions, saveDevotion, toSaved, type SavedDevotion } from '../services/devotionLibrary';
 import type { DevotionStyle } from '../utils/devotionStyles';
 
 const LOAD_WAIT_MS = 5000;
@@ -11,7 +11,13 @@ export function useDevotionLibrary() {
   const [synced, setSynced] = useState(true);
   const [error, setError] = useState('');
   const current = useRef<SavedDevotion[]>([]);
-  const loaded = useRef<Promise<void>>(Promise.resolve());
+  const loaded = useRef<Promise<boolean>>(Promise.resolve(false));
+  // The person who opened the page owns everything written from it, even if it finishes after they sign out.
+  const owner = useRef<Promise<string> | null>(null);
+  const getOwner = () => owner.current ||= currentOwner().catch(reason => {
+    owner.current = null;
+    throw reason;
+  });
 
   const show = (next: SavedDevotion[]) => {
     current.current = [...next].sort((a, b) =>
@@ -22,22 +28,30 @@ export function useDevotionLibrary() {
   const reload = useCallback(() => {
     setLoading(true);
     setError('');
-    loaded.current = listDevotions().then(result => {
+    loaded.current = getOwner().then(listDevotions).then(result => {
       // Keep anything saved while the list was loading.
       const listed = new Set(result.items.map(row => row.id));
       show([...result.items, ...current.current.filter(row => !listed.has(row.id))]);
       setSynced(result.synced);
+      if (!result.readable) setError('Your saved devotions could not be loaded. Check your connection.');
+      return result.readable;
     }).catch(reason => {
       setError((reason as Error).message || 'Your library could not be opened.');
+      return false;
     }).finally(() => setLoading(false));
   }, []);
 
   useEffect(reload, [reload]);
 
-  /** Waits for the list, but not for long, so a slow connection cannot block reading. */
-  const ready = useCallback(() => Promise.race([
-    loaded.current, new Promise<void>(resolve => setTimeout(resolve, LOAD_WAIT_MS)),
-  ]), []);
+  /** Whether the list is loaded, trying once more if it failed. Does not wait long, so a slow connection cannot block reading. */
+  const ready = useCallback(async () => {
+    const wait = () => Promise.race([
+      loaded.current, new Promise<boolean>(resolve => setTimeout(() => resolve(false), LOAD_WAIT_MS)),
+    ]);
+    if (await wait()) return true;
+    reload();
+    return wait();
+  }, [reload]);
 
   const find = useCallback((date: string, scripture: string, style: DevotionStyle) => current.current
     .filter(row => row.devotion_date === date && row.scripture === scripture && row.length === style.length
@@ -46,13 +60,13 @@ export function useDevotionLibrary() {
 
   const save = useCallback(async (devotion: DevotionalResponse, existing?: SavedDevotion, reviewed = false) => {
     const row = { ...toSaved(devotion, existing), reviewed: reviewed || existing?.reviewed || false };
-    setSynced(await saveDevotion(row));
+    setSynced(await saveDevotion(await getOwner(), row));
     show([row, ...current.current.filter(other => other.id !== row.id)]);
     return row;
   }, []);
 
   const remove = useCallback(async (id: string) => {
-    await deleteDevotion(id);
+    await deleteDevotion(await getOwner(), id);
     show(current.current.filter(row => row.id !== id));
   }, []);
 

@@ -26,14 +26,17 @@ export function useWeekPreparation(library: DevotionLibraryState) {
     setStopping(false);
     setError('');
     try {
-      await library.ready();
+      if (!await library.ready()) {
+        setError('Your saved devotions could not be loaded, so nothing was written. Please try again.');
+        return;
+      }
       for (const day of days) {
         if (stopped.current) break;
         if (library.find(day.date, day.scripture, style)) continue;
         setWriting(day.date);
         const result = await generateDevotional({ ...day, style });
         if ('error' in result) {
-          setError(result.error);
+          setError(`${result.error} The days already written are saved.`);
           break;
         }
         await library.save(result.devotion);

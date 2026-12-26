@@ -20,11 +20,15 @@ export interface SavedDevotion extends DevotionStyle {
 
 const PAGE = 1000;
 
-async function deviceKey() {
+export async function currentOwner(): Promise<string> {
   const { data } = await supabase.auth.getSession();
   if (!data.session) throw new Error('Please sign in again.');
-  return `devotion-library:${data.session.user.id}`;
+  return data.session.user.id;
 }
+
+const deviceKey = (owner: string) => `devotion-library:${owner}`;
+// Before sql/devotions.sql has been run, saved rows are only on this device.
+const isTableMissing = (error: { code: string }) => ['PGRST205', '42P01'].includes(error.code);
 
 // Rows wait here until the database accepts them, for example while offline.
 function readWaiting(key: string): SavedDevotion[] {
@@ -41,8 +45,10 @@ function writeWaiting(key: string, rows: SavedDevotion[]) {
   else localStorage.removeItem(key);
 }
 
-async function upload(key: string, rows: SavedDevotion[]): Promise<boolean> {
-  const { error } = await supabase.from('devotions').upsert(rows);
+// Naming the owner makes the database refuse the rows if someone else has signed in meanwhile.
+async function upload(owner: string, rows: SavedDevotion[]): Promise<boolean> {
+  const key = deviceKey(owner);
+  const { error } = await supabase.from('devotions').upsert(rows.map(row => ({ ...row, user_id: owner })));
   if (error) {
     console.warn('Devotions are waiting on this device:', error.message);
     return false;
@@ -53,10 +59,11 @@ async function upload(key: string, rows: SavedDevotion[]): Promise<boolean> {
   return true;
 }
 
-export async function listDevotions(): Promise<{ items: SavedDevotion[]; synced: boolean }> {
-  const key = await deviceKey();
+export async function listDevotions(owner: string): Promise<{ items: SavedDevotion[]; synced: boolean; readable: boolean }> {
+  const key = deviceKey(owner);
+  let readable = true;
   const waiting = readWaiting(key);
-  let synced = !waiting.length || await upload(key, waiting);
+  let synced = !waiting.length || await upload(owner, waiting);
 
   const items = new Map<string, SavedDevotion>();
   for (let from = 0; ; from += PAGE) {
@@ -65,29 +72,28 @@ export async function listDevotions(): Promise<{ items: SavedDevotion[]; synced:
     if (error) {
       console.warn('The devotion library could not be read:', error.message);
       synced = false;
+      readable = isTableMissing(error);
       break;
     }
     for (const { user_id: _, ...row } of data) items.set(row.id, row as SavedDevotion);
     if (data.length < PAGE) break;
   }
   for (const row of readWaiting(key)) items.set(row.id, row);
-  return { items: [...items.values()], synced };
+  return { items: [...items.values()], synced, readable };
 }
 
 /** Saves on the device first, so a devotion is never lost. Returns whether the database has it too. */
-export async function saveDevotion(row: SavedDevotion): Promise<boolean> {
-  const key = await deviceKey();
+export async function saveDevotion(owner: string, row: SavedDevotion): Promise<boolean> {
+  const key = deviceKey(owner);
   writeWaiting(key, [...readWaiting(key).filter(other => other.id !== row.id), row]);
-  return upload(key, [row]);
+  return upload(owner, [row]);
 }
 
-export async function deleteDevotion(id: string): Promise<void> {
-  const key = await deviceKey();
+export async function deleteDevotion(owner: string, id: string): Promise<void> {
+  const key = deviceKey(owner);
   const waiting = readWaiting(key);
   const { error } = await supabase.from('devotions').delete().eq('id', id);
-  // Before the table is created, every saved row is only on this device.
-  const noTable = error && ['PGRST205', '42P01'].includes(error.code);
-  if (error && !noTable) throw error;
+  if (error && !isTableMissing(error)) throw error;
   writeWaiting(key, waiting.filter(row => row.id !== id));
 }
 
