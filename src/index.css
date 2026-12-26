@@ -1,6 +1,12 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Tailwind 4 does not read tailwind.config.js, so the app's named colors live here. */
+@theme {
+  --color-primary: #2563eb;
+  --color-secondary: #475569;
+}
+
 body {
   font-family: 'Inter', sans-serif;
 }
