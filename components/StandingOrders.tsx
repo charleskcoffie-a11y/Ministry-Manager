@@ -146,7 +146,7 @@ const StandingOrders = () => {
   }, [searchQuery]);
 
   // A passage opened from the search page, shown once its document has loaded.
-  const passageToOpenRef = useRef<{ id: string; version: 'main' | 'draft' } | null>(
+  const passageToOpenRef = React.useRef<{ id: string; version: 'main' | 'draft' } | null>(
     (location.state as { openPassage?: { id: string; version: 'main' | 'draft' } } | null)?.openPassage ?? null
   );
 
