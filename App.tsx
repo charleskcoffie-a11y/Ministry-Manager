@@ -6,6 +6,7 @@ import Layout from './components/Layout';
 import PINLock from './components/PINLock';
 import SetPIN from './components/SetPIN';
 import Auth from './components/Auth';
+import ReminderAlerts from './components/ReminderAlerts';
 import { supabase } from './supabaseClient';
 import { getPinLength } from './services/pinService';
 
@@ -186,6 +187,7 @@ const App: React.FC = () => {
 
   return (
     <HashRouter>
+      <ReminderAlerts />
       <Suspense fallback={<LoadingFallback />}>
         <Routes>
           <Route path="/" element={<Layout><Home /></Layout>} />

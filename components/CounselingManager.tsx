@@ -1,6 +1,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../supabaseClient';
+import { fromLocalInput, toLocalInput } from '../utils/reminderSchedule';
+import { announceReminderChange } from '../services/reminderService';
 import { checkPin } from '../services/pinService';
 import { CounselingSession, CaseType, CounselingStatus } from '../types';
 import { 
@@ -75,41 +77,49 @@ const CounselingManager: React.FC = () => {
     if (!editingSession.initials || !editingSession.case_type) return;
 
     let savedSessionId = editingSession.id;
+    const followUpDate = editingSession.follow_up_date ? fromLocalInput(editingSession.follow_up_date) : null;
+    const sessionData = { ...editingSession, follow_up_date: followUpDate };
+    const reportFailure = () => alert('Could not save this record. Please try again.');
 
     if (editingSession.id) {
       // Update
       const { error } = await supabase
         .from('counseling_sessions')
-        .update(editingSession)
+        .update(sessionData)
         .eq('id', editingSession.id);
-      if (!error) fetchSessions();
+      if (error) return reportFailure();
+      fetchSessions();
     } else {
       // Create
       const { data, error } = await supabase
         .from('counseling_sessions')
-        .insert([editingSession])
+        .insert([sessionData])
         .select()
         .single();
       
-      if (data) savedSessionId = data.id;
-      if (!error) fetchSessions();
+      if (error) return reportFailure();
+      savedSessionId = data.id;
+      fetchSessions();
     }
 
     // Handle Reminder Creation
-    if (createReminder && editingSession.follow_up_date && savedSessionId) {
+    if (createReminder && followUpDate && savedSessionId) {
         const { error: reminderError } = await supabase
             .from('reminders')
             .insert([{
                 title: `Counseling Follow-up: ${editingSession.initials}`,
                 category: 'Counseling',
                 frequency: 'One-time',
-                start_date: editingSession.follow_up_date,
+                start_date: followUpDate,
                 notes: `Follow up on case regarding ${editingSession.case_type}.`,
                 is_active: true
             }]);
         
         if (reminderError) console.error("Failed to create reminder", reminderError);
-        else alert("Reminder created successfully!");
+        else {
+            announceReminderChange();
+            alert("Reminder created successfully!");
+        }
     }
 
     closeModal();
@@ -134,7 +144,7 @@ const CounselingManager: React.FC = () => {
   const openEditModal = (session: CounselingSession) => {
     setEditingSession({
         ...session,
-        follow_up_date: session.follow_up_date ? new Date(session.follow_up_date).toISOString().slice(0, 16) : ''
+        follow_up_date: session.follow_up_date ? toLocalInput(session.follow_up_date) : ''
     });
     setCreateReminder(false);
     setIsModalOpen(true);
