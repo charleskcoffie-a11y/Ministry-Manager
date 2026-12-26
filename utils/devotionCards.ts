@@ -1,5 +1,6 @@
 import { devotionIcons } from './devotionIcons';
 import { devotionParagraphs } from './devotionParagraphs';
+import { devotionLabels } from './devotionStyles';
 import type { DevotionalResponse } from '../services/geminiService';
 
 const width = 1080;
@@ -97,15 +98,17 @@ export async function createDevotionCard(devotion: DevotionalResponse): Promise<
   ctx.font = '31px Georgia, serif';
   ctx.fillText(dateLabel, width / 2, 114);
 
-  const paragraphs = devotionParagraphs(devotion.content);
+  const labels = devotionLabels[devotion.style?.language || 'en'];
+  // A long reading cannot fit on one card, so use the summary written for it.
+  const paragraphs = devotionParagraphs(devotion.style?.length === 'long' && devotion.cardReflection || devotion.content);
   const blocks: [string, Style, number, number][] = [
     [devotion.title, 'title', 2, 53],
     [devotion.scripture, 'scripture', 2, 48],
     [paragraphs[0] || '', 'body', 7, 18],
     [paragraphs.slice(1).join(' '), 'body', 7, 45],
-    ['REFLECTION', 'label', 1, 2],
+    [labels.reflection.toUpperCase(), 'label', 1, 2],
     [devotion.reflectionQuestion, 'body', 4, 48],
-    ['PRAYER', 'label', 1, 2],
+    [labels.prayer.toUpperCase(), 'label', 1, 2],
     [devotion.prayer, 'body', 5, 0],
   ];
   // Measure the actual words before drawing. Keep normal readings complete and

@@ -1,5 +1,6 @@
 import { DailyVersePlan } from '../utils/dailyVersePlan';
 import { Type } from "@google/genai";
+import { defaultStyle, stylePrompt, type DevotionStyle } from '../utils/devotionStyles';
 import type { ServiceHymnAiGuidance, ServiceHymnSlot } from '../types';
 import { DEFAULT_SUPABASE_ANON_KEY, DEFAULT_SUPABASE_URL } from '../config/supabaseDefaults.js';
 
@@ -284,6 +285,7 @@ export interface DevotionalParams {
   season?: string;
   seasonId?: string;
   calendarTag?: string;
+  style?: DevotionStyle;
 }
 
 export interface DevotionalResponse {
@@ -296,12 +298,15 @@ export interface DevotionalResponse {
   cardReflection?: string;
   seasonId?: string;
   calendarTag?: string;
+  style?: DevotionStyle;
 }
 
 // Tried in order. Overloads and quotas often affect one model at a time, so each retry uses a different one.
 const DEVOTION_MODELS = ['gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.6-flash'];
 const DEVOTION_RETRY_DELAYS_MS = [1500, 4000];
 const DEVOTION_TIMEOUT_MS = 25_000;
+// Long and Akan readings take the model longer to write.
+const SLOW_DEVOTION_TIMEOUT_MS = 45_000;
 
 type DevotionResult = { devotion: DevotionalResponse } | { error: string };
 
@@ -325,7 +330,8 @@ function devotionFailureMessage(status: number, message: string): string {
 
 export const generateDevotional = async (params: DevotionalParams | string): Promise<DevotionResult> => {
   // Each explicit retry must reach the service, even after a previous credential error.
-  const input: DevotionalParams = typeof params === 'string' ? { theme: params } : params;
+  const { style = defaultStyle, ...input }: DevotionalParams = typeof params === 'string' ? { theme: params } : params;
+  const timeout = style.length === 'long' || style.language !== 'en' ? SLOW_DEVOTION_TIMEOUT_MS : DEVOTION_TIMEOUT_MS;
   const context = {
     ...input,
     theme: input.theme || input.topic,
@@ -335,7 +341,8 @@ export const generateDevotional = async (params: DevotionalParams | string): Pro
 
   const systemPrompt = `Write a warm, Christ-centered daily devotion for a Methodist congregation.
 Use the requested passage, or choose a Bible passage if only a topic was given. Put its reference alone in scripture.
-Use a brief title. Write 100–140 words in two devotional paragraphs separated by a blank line, with one concrete application.
+Use a brief title.
+${stylePrompt(style)}
 Include one reflection question and one complete prayer of up to 16 words ending with Amen.
 For cardReflection, write two short paragraphs separated by a blank line, 45–65 words total. The first explains the passage; the second offers a concrete application. Use complete sentences. Keep the separate reflection question under 15 words.
 When the request names a Christian observance, relate the reading to it.`;
@@ -352,7 +359,7 @@ When the request names a Christian observance, relate the reading to it.`;
     error = incomplete;
     let permanent = false;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), DEVOTION_TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), timeout);
     const text = await invokeGeminiText({
       model,
       contents: JSON.stringify(context),
@@ -382,6 +389,7 @@ When the request names a Christian observance, relate the reading to it.`;
         date: context.date, seasonId: context.seasonId, calendarTag: input.calendarTag,
         title: reading.title, scripture: input.scripture || reading.scripture,
         content: reading.content, reflectionQuestion: reading.reflectionQuestion, prayer: reading.prayer,
+        style,
         cardReflection: typeof reading.cardReflection === 'string' ? reading.cardReflection.trim() : undefined,
       } };
     } catch {

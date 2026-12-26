@@ -1,10 +1,33 @@
 import { devotionIcons } from './devotionIcons';
 import { devotionParagraphs } from './devotionParagraphs';
 import { jsPDF } from 'jspdf';
+import { devotionLabels } from './devotionStyles';
 import type { DevotionalResponse } from '../services/geminiService';
 
-export function createDevotionPdf(reading: DevotionalResponse, dateLabel: string) {
+// The fonts built into PDF have no Akan letters such as ɛ and ɔ.
+const needsEmbeddedFonts = (text: string) => /[^\u0000-\u00ff‘’“”–—…•]/u.test(text);
+
+async function embedFonts(pdf: jsPDF) {
+  await Promise.all(['Sans', 'Serif'].flatMap(family => ['Regular', 'Bold', 'Italic'].map(async style => {
+    const file = `Devotion${family}-${style}.ttf`;
+    const response = await fetch(`${import.meta.env.BASE_URL}fonts/${file}`);
+    if (!response.ok) throw new Error('The Akan font could not be loaded.');
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    let binary = '';
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    pdf.addFileToVFS(file, btoa(binary));
+    pdf.addFont(file, `Devotion${family}`, style === 'Regular' ? 'normal' : style.toLowerCase());
+  })));
+}
+
+export async function createDevotionPdf(reading: DevotionalResponse, dateLabel: string) {
   const pdf = new jsPDF({ format: 'a5', orientation: 'portrait', unit: 'mm' });
+  const labels = devotionLabels[reading.style?.language || 'en'];
+  const embedded = needsEmbeddedFonts([reading.title, reading.scripture, reading.content,
+    reading.reflectionQuestion, reading.prayer, labels.reflection, labels.prayer].join(' '));
+  if (embedded) await embedFonts(pdf);
+  const setFont = (family: string, style: string) =>
+    pdf.setFont(embedded ? (family === 'times' ? 'DevotionSerif' : 'DevotionSans') : family, style);
   const width = pdf.internal.pageSize.getWidth();
   const height = pdf.internal.pageSize.getHeight();
   const margin = 14;
@@ -16,7 +39,7 @@ export function createDevotionPdf(reading: DevotionalResponse, dateLabel: string
     }
   }
   function text(value: string, size: number, style: string, color: string, centered = false, family = 'helvetica') {
-    pdf.setFont(family, style);
+    setFont(family, style);
     pdf.setFontSize(size);
     pdf.setTextColor(color);
     const leading = size * 0.46;
@@ -28,11 +51,11 @@ export function createDevotionPdf(reading: DevotionalResponse, dateLabel: string
     y += 2;
   }
   function section(label: '' | 'Reflection' | 'Prayer', body: string, ink: string, fill: string) {
-    pdf.setFont('helvetica', 'normal');
+    setFont('helvetica', 'normal');
     const scripture = !label;
     const family = scripture || label === 'Prayer' ? 'times' : 'helvetica';
     const style = scripture || label === 'Reflection' ? 'italic' : 'normal';
-    pdf.setFont(family, style);
+    setFont(family, style);
     pdf.setFontSize(scripture ? 13 : 11);
     const lines: string[] = pdf.splitTextToSize(body, width - 2 * margin - 12);
     while (lines.length) {
@@ -48,7 +71,7 @@ export function createDevotionPdf(reading: DevotionalResponse, dateLabel: string
         pdf.rect(margin, y, 1.2, boxHeight, 'F');
       }
       pdf.setTextColor(ink);
-      pdf.setFont('helvetica', 'bold');
+      setFont('helvetica', 'bold');
       pdf.setFontSize(10);
       if (label) {
         const x = margin + 5, top = y + 3;
@@ -57,10 +80,10 @@ export function createDevotionPdf(reading: DevotionalResponse, dateLabel: string
         pdf.path(devotionIcons[label].map(([op, points]) => ({
           op, c: points.map((v, i) => (i % 2 ? top : x) + v * 0.19),
         }))).stroke();
-        pdf.text(label, margin + 12, y + 7);
+        pdf.text(label === 'Prayer' ? labels.prayer : labels.reflection, margin + 12, y + 7);
       }
       pdf.setTextColor(ink);
-      pdf.setFont(family, style);
+      setFont(family, style);
       pdf.setFontSize(scripture ? 13 : 11);
       chunk.forEach((line, index) => pdf.text(line, margin + 5, y + (scripture ? 7 : 14) + index * 5));
       y += boxHeight + 3;
