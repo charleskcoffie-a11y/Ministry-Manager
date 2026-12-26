@@ -6,6 +6,16 @@ import { Song } from '../types';
 import { Search, Music, BookOpen, ChevronRight, ArrowLeft, Loader2, ZoomIn, ZoomOut, Globe, X, AlertCircle, PlayCircle, Star, Heart } from 'lucide-react';
 import localWesleyHymnStories from '../public/wesley/hymn_stories.json';
 import localWesleyCanticleStories from '../public/wesley/canticle_stories.json';
+import {
+    buildSongIdentityKey,
+    dedupeSongs,
+    normalizeCollectionKey,
+    normalizeSearchText,
+    normalizeSongCode,
+    sortSongs,
+} from '../utils/songs';
+import { getOfflineSongs } from '../services/offlineLibrary';
+import { shouldUseSavedCopy } from '../utils/connection';
 import { findHymnStoryForSong, getStoryReferenceLabels, normalizeHymnStories } from '../utils/hymnStories';
 
 // --- Helper: Advanced Stanza Parser ---
@@ -127,115 +137,6 @@ const BUNDLED_HYMN_STORIES = normalizeHymnStories([
 
 const SONG_BATCH_SIZE = 1000;
 const HYMNAL_SELECT_COLUMNS = 'id,collection,code,number,title,raw_title,lyrics,author,copyright,tags,reference_number,is_favorite';
-
-const COLLECTION_ORDER: Record<string, number> = {
-    MHB: 1,
-    HYMNS: 1,
-    GENERAL: 1,
-    SONGS: 1,
-    CANTICLES_EN: 2,
-    CANTICLES: 2,
-    CANTICLE: 2,
-    CANTICLES_FANTE: 3,
-    CAN: 4,
-    LOCAL: 4,
-    GHANA: 4,
-};
-
-const normalizeCollectionKey = (value: string | null | undefined) => String(value ?? '').trim().toUpperCase();
-const normalizeSongCode = (value: string | null | undefined) => String(value ?? '').trim().toUpperCase();
-const normalizeSongTitle = (value: string | null | undefined) => String(value ?? '').toLowerCase().replace(/\s+/gu, ' ').trim();
-
-const toPositiveSongNumber = (value: number | null | undefined) => {
-    if (Number.isInteger(value) && Number(value) > 0) {
-        return Number(value);
-    }
-
-    return null;
-};
-
-const buildSongIdentityKey = (song: Song) => {
-    const collection = normalizeCollectionKey(song.collection);
-    const code = normalizeSongCode(song.code);
-    const number = toPositiveSongNumber(song.number);
-
-    if (collection && code && number !== null) {
-        return `CODE_NUMBER|${collection}|${code}|${number}`;
-    }
-
-    if (collection && code) {
-        return `CODE|${collection}|${code}`;
-    }
-
-    if (collection && number !== null) {
-        return `NUMBER|${collection}|${number}`;
-    }
-
-    return `TITLE|${collection}|${normalizeSongTitle(song.title)}`;
-};
-
-const hasLyrics = (value: string | null | undefined) => Boolean(String(value ?? '').trim());
-
-const selectPreferredSong = (currentSong: Song, candidateSong: Song) => {
-    const currentHasLyrics = hasLyrics(currentSong.lyrics);
-    const candidateHasLyrics = hasLyrics(candidateSong.lyrics);
-
-    if (currentHasLyrics !== candidateHasLyrics) {
-        return candidateHasLyrics ? candidateSong : currentSong;
-    }
-
-    return Number(candidateSong.id) < Number(currentSong.id) ? candidateSong : currentSong;
-};
-
-const dedupeSongs = (items: Song[]) => {
-    const canonicalByIdentity = new Map<string, Song>();
-
-    for (const song of items) {
-        const identityKey = buildSongIdentityKey(song);
-        const existingSong = canonicalByIdentity.get(identityKey);
-
-        if (!existingSong) {
-            canonicalByIdentity.set(identityKey, song);
-            continue;
-        }
-
-        canonicalByIdentity.set(identityKey, selectPreferredSong(existingSong, song));
-    }
-
-    return [...canonicalByIdentity.values()];
-};
-
-const sortSongs = (left: Song, right: Song) => {
-    const leftCollectionOrder = COLLECTION_ORDER[normalizeCollectionKey(left.collection)] ?? 99;
-    const rightCollectionOrder = COLLECTION_ORDER[normalizeCollectionKey(right.collection)] ?? 99;
-
-    if (leftCollectionOrder !== rightCollectionOrder) {
-        return leftCollectionOrder - rightCollectionOrder;
-    }
-
-    const leftNumber = left.number ?? Number.MAX_SAFE_INTEGER;
-    const rightNumber = right.number ?? Number.MAX_SAFE_INTEGER;
-    if (leftNumber !== rightNumber) {
-        return leftNumber - rightNumber;
-    }
-
-    return left.title.localeCompare(right.title);
-};
-
-const normalizeSearchText = (value: string | number | null | undefined) =>
-    String(value ?? '')
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/gu, '')
-        .replace(/[ɛƐ]/gu, 'e')
-        .replace(/[ɔƆ]/gu, 'o')
-        .replace(/[ŋŊ]/gu, 'n')
-        .replace(/[ɖƉ]/gu, 'd')
-        .replace(/&/gu, ' and ')
-        .replace(/['’`]/gu, '')
-        .replace(/[^\p{L}\p{N}\s]/gu, ' ')
-        .toLowerCase()
-        .replace(/\s+/gu, ' ')
-        .trim();
 
 const getUniqueQueryTokens = (value: string) => Array.from(new Set(normalizeSearchText(value).split(' ').filter(Boolean)));
 
@@ -403,7 +304,21 @@ const Hymnal: React.FC = () => {
     }
     // 'all' and 'favorites' don't use the 'in' filter on collection
 
+    const loadSavedSongs = async () => {
+        const savedSongs = await getOfflineSongs();
+        if (!savedSongs) return false;
+
+        const visibleSongs = savedSongs.filter((song) => {
+            if (activeTab === 'favorites') return Boolean(song.is_favorite);
+            return activeTab === 'all' || collections.includes(song.collection);
+        });
+        setSongs(dedupeSongs(visibleSongs).sort(sortSongs));
+        return true;
+    };
+
     try {
+        if (shouldUseSavedCopy() && await loadSavedSongs()) return;
+
         const loadedSongs: Song[] = [];
         let from = 0;
 
@@ -440,6 +355,7 @@ const Hymnal: React.FC = () => {
         setSongs(dedupeSongs(loadedSongs).sort(sortSongs));
     } catch (err: any) {
         console.error("Error fetching songs:", err);
+        if (await loadSavedSongs()) return;
         const msg = err.message || err.error_description || JSON.stringify(err);
         setErrorMsg(msg);
     } finally {

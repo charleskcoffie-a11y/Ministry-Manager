@@ -1,6 +1,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../supabaseClient';
+import { useOpenRecord } from '../hooks/useOpenRecord';
 import { SermonNote, SermonPoint } from '../types';
 import { 
   ChevronLeft, Save, Plus, Trash2, Calendar, MapPin, 
@@ -109,6 +110,8 @@ const SermonNotes: React.FC = () => {
     setMode('edit');
     setLoading(false);
   };
+
+  useOpenRecord(fetchNoteDetails);
 
   const handleSave = async () => {
     if (!currentNote.sermon_title && !currentNote.preacher) {

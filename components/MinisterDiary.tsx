@@ -1,5 +1,6 @@
 ﻿import React, { useEffect, useState, useMemo } from 'react';
 import { supabase } from '../supabaseClient';
+import { useOpenRecord } from '../hooks/useOpenRecord';
 import { DiaryEntry, DiaryCategory, DiarySpiritualTone } from '../types';
 import {
   BookHeart, Plus, Search, Loader2, Trash2, Edit2, X,
@@ -139,6 +140,11 @@ const MinisterDiary: React.FC = () => {
     setViewEntry(null);
     setModalOpen(true);
   };
+
+  useOpenRecord((id) => {
+    const entry = entries.find((item) => item.id === id);
+    if (entry) setViewEntry(entry);
+  }, !loading);
 
   const handleSave = async () => {
     if (!draft.title?.trim() || !draft.body?.trim() || !draft.entry_date) {

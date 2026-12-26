@@ -2,6 +2,8 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import * as React from 'react';
 import { supabase } from '../supabaseClient';
+import { getOfflineDocument, getOfflineStandingOrders } from '../services/offlineLibrary';
+import { shouldUseSavedCopy } from '../utils/connection';
 import { StandingOrder } from '../types';
 import { 
   Search, BookOpen, ChevronRight, ChevronLeft, Bot, FileText, X, ArrowLeft, 
@@ -142,17 +144,25 @@ const StandingOrders = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchQuery]);
 
+  // A passage opened from the search page, shown once its document has loaded.
+  const passageToOpenRef = React.useRef<{ id: string; version: 'main' | 'draft' } | null>(
+    (location.state as { openPassage?: { id: string; version: 'main' | 'draft' } } | null)?.openPassage ?? null
+  );
+
   const reloadDraftContent = useCallback(async () => {
     try {
-      const { data: draftMeta, error: draftMetaError } = await supabase
-        .from('uploaded_documents')
-        .select('*', { count: 'exact', head: false })
-        .eq('id', 'standing_orders_draft')
-        .single();
+      const { data, error: draftMetaError } = shouldUseSavedCopy()
+        ? { data: await getOfflineDocument('standing_orders_draft'), error: null }
+        : await supabase
+          .from('uploaded_documents')
+          .select('*', { count: 'exact', head: false })
+          .eq('id', 'standing_orders_draft')
+          .single();
+      let draftMeta = data;
 
       if (draftMetaError && draftMetaError.code !== 'PGRST116') {
         console.error('Error fetching draft constitution:', draftMetaError);
-        return;
+        draftMeta = await getOfflineDocument('standing_orders_draft');
       }
 
       if (draftMeta?.content && Array.isArray(draftMeta.content) && draftMeta.content.length > 0) {
@@ -171,17 +181,24 @@ const StandingOrders = () => {
 
   useEffect(() => {
     const fetchSavedDocument = async () => {
+      let savedBookmarksChecked = false;
       try {
         setParsing(true);
-        const { data, error } = await supabase
-          .from('uploaded_documents')
-          .select('*')
-          .eq('id', 'standing_orders')
-          .single();
+        const { data: onlineDocument, error } = shouldUseSavedCopy()
+          ? { data: await getOfflineDocument('standing_orders'), error: null }
+          : await supabase
+            .from('uploaded_documents')
+            .select('*')
+            .eq('id', 'standing_orders')
+            .single();
 
         if (error && error.code !== 'PGRST116') {
            console.error("Error fetching saved document:", error);
         }
+
+        const data = error && error.code !== 'PGRST116'
+          ? await getOfflineDocument('standing_orders')
+          : onlineDocument;
 
         if (data && data.content) {
           console.log("Restored document:", data.filename);
@@ -195,6 +212,8 @@ const StandingOrders = () => {
         // Load persisted draft constitution (parsed content)
         await reloadDraftContent();
 
+        if (shouldUseSavedCopy()) return;
+
         const { data: bookmarkData, error: bookmarkError } = await supabase
           .from('uploaded_documents')
           .select('content')
@@ -203,6 +222,8 @@ const StandingOrders = () => {
 
         if (bookmarkError && bookmarkError.code !== 'PGRST116') {
           console.error('Error fetching saved bookmarks:', bookmarkError);
+        } else {
+          savedBookmarksChecked = true;
         }
 
         if (bookmarkData?.content) {
@@ -214,7 +235,8 @@ const StandingOrders = () => {
       } finally {
         setParsing(false);
         setLoading(false);
-        setBookmarksReadyForSync(true);
+        // Syncing before the saved bookmarks were read would overwrite them with this device's list.
+        setBookmarksReadyForSync(savedBookmarksChecked);
       }
     };
 
@@ -241,6 +263,20 @@ const StandingOrders = () => {
     setDocContent(mainDocContent);
     setDocFileName(mainDocFileName);
   }, [docMode, docVersion, draftDocContent, draftDocFileName, mainDocContent, mainDocFileName]);
+
+  useEffect(() => {
+    const passage = passageToOpenRef.current;
+    if (!passage) return;
+
+    const content = passage.version === 'draft' ? draftDocContent : mainDocContent;
+    const item = content.find((entry) => entry.id === passage.id);
+    if (!item) return;
+
+    passageToOpenRef.current = null;
+    setDocMode(true);
+    setDocVersion(passage.version);
+    setSelectedDocItem(item);
+  }, [mainDocContent, draftDocContent]);
 
   const normalizeSoNumber = (value: string) => String(Number(value));
 
@@ -491,9 +527,21 @@ const StandingOrders = () => {
       query = query.eq('is_favorite', true);
     }
 
-    const { data, error } = await query.order('code', { ascending: true });
+    const { data, error } = shouldUseSavedCopy()
+      ? { data: null, error: null }
+      : await query.order('code', { ascending: true });
     
-    if (!error && data) setOrders(data);
+    if (!error && data) {
+      setOrders(data);
+    } else {
+      const savedOrders = await getOfflineStandingOrders();
+      const text = searchQuery.trim().toLowerCase();
+      setOrders((savedOrders ?? []).filter((order) => {
+        if (showFavoritesOnly && !order.is_favorite) return false;
+        if (codeNumber) return order.code.includes(codeNumber);
+        return order.title.toLowerCase().includes(text) || order.content.toLowerCase().includes(text);
+      }));
+    }
     setLoading(false);
   }, [searchQuery, docMode, showFavoritesOnly]);
 
