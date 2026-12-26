@@ -168,7 +168,7 @@ export interface Sermon {
   proposition?: string;
   outline_points?: string[];
   supporting_scriptures?: string[];
-  date_to_preach?: string;
+  date_to_preach?: string | null;
   service_hymns?: ServiceHymnPlanRecord | null;
 }
 

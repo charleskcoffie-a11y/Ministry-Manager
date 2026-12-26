@@ -4,10 +4,12 @@ import { supabase } from '../supabaseClient';
 import { Program } from '../types';
 import { 
     Plus, Trash2, Edit2, Calendar, Search, 
-    Save, X, MapPin, User, Filter, XCircle, 
-    LayoutDashboard, Music, Users, BookOpen, Heart, 
-    Briefcase, Coffee, Mic2, ChevronDown, CalendarDays, MoreHorizontal
+    MapPin, Filter, XCircle, 
+    Music, Users, BookOpen, Heart, 
+    Briefcase, Coffee, Mic2, ChevronDown, CalendarDays, Loader2
 } from 'lucide-react';
+import ProgramEditor from './ProgramEditor';
+import { formatDay } from '../utils/localDate';
 
 const ProgramManager: React.FC = () => {
   const [programs, setPrograms] = useState<Program[]>([]);
@@ -36,27 +38,6 @@ const ProgramManager: React.FC = () => {
 
     if (!error && data) setPrograms(data);
     setLoading(false);
-  };
-
-  const handleSave = async () => {
-    if (!currentProgram.date || !currentProgram.activity_description) return;
-
-    if (currentProgram.id) {
-      // Update
-      const { error } = await supabase
-        .from('church_programs')
-        .update(currentProgram)
-        .eq('id', currentProgram.id);
-      if (!error) fetchPrograms();
-    } else {
-      // Insert
-      const { error } = await supabase
-        .from('church_programs')
-        .insert([currentProgram]);
-      if (!error) fetchPrograms();
-    }
-    setIsEditing(false);
-    setCurrentProgram({});
   };
 
   const handleDelete = async (id: string) => {
@@ -110,29 +91,13 @@ const ProgramManager: React.FC = () => {
   const hasFilters = filterActivity || filterVenue || filterLead || filterStartDate || filterEndDate;
 
   return (
-    <div className="max-w-[1600px] mx-auto pb-24 animate-fade-in space-y-6">
+    <div className="space-y-6">
       
-      {/* 1. Header & Actions */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6 bg-gradient-to-r from-blue-50 via-white to-blue-50 p-6 md:p-8 rounded-3xl border border-blue-100 shadow-sm">
-        <div className="w-full">
-            <div className="flex items-center gap-2 mb-2">
-                <div className="bg-blue-100 text-blue-700 p-2 rounded-lg">
-                    <Calendar className="w-6 h-6" />
-                </div>
-                <span className="text-sm font-bold text-blue-800 uppercase tracking-widest">Ministry Dashboard</span>
-            </div>
-            <h1 className="text-3xl md:text-4xl font-bold text-gray-900 tracking-tight mb-2">Program Schedule</h1>
-            <p className="text-slate-500 text-lg">Church Programs · Events · Ministry Activities</p>
-        </div>
-        
-                <div className="flex flex-col md:flex-row gap-3 w-full md:w-auto items-start md:items-center">
-                     <div className="text-xs md:text-sm text-slate-500 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 leading-snug">
-                            CSV import/export is available in <span className="font-semibold text-slate-700">Settings → Programs</span>.
-                     </div>
-                     <button onClick={() => { setCurrentProgram({}); setIsEditing(true); }} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-blue-600 text-white rounded-full hover:bg-blue-700 shadow-md hover:shadow-lg font-semibold transition-all transform hover:-translate-y-0.5">
-                         <Plus className="w-5 h-5" /> Add Event
-                     </button>
-                </div>
+      {/* 1. Actions */}
+      <div className="flex justify-end">
+        <button onClick={() => { setCurrentProgram({}); setIsEditing(true); }} className="flex items-center justify-center gap-2 px-5 py-2.5 bg-blue-600 text-white rounded-full hover:bg-blue-700 shadow-md font-semibold">
+          <Plus className="w-5 h-5" /> Add program
+        </button>
       </div>
 
       {/* 2. Filters Card */}
@@ -238,10 +203,10 @@ const ProgramManager: React.FC = () => {
                                     </div>
                                     <div>
                                         <div className="text-base font-bold text-slate-800">
-                                            {new Date(p.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                                            {formatDay(p.date, { month: 'short', day: 'numeric', year: 'numeric' })}
                                         </div>
                                         <div className="text-xs text-slate-400 font-medium uppercase tracking-wide">
-                                            {new Date(p.date).toLocaleDateString(undefined, { weekday: 'long' })}
+                                            {formatDay(p.date, { weekday: 'long' })}
                                         </div>
                                     </div>
                                 </div>
@@ -305,10 +270,10 @@ const ProgramManager: React.FC = () => {
                                             </div>
                                             <div className="flex flex-col">
                                                 <span className="text-sm font-bold text-slate-700">
-                                                    {new Date(p.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                                                    {formatDay(p.date, { month: 'short', day: 'numeric', year: 'numeric' })}
                                                 </span>
                                                 <span className="text-xs text-slate-400 font-medium">
-                                                    {new Date(p.date).toLocaleDateString(undefined, { weekday: 'short' })}
+                                                    {formatDay(p.date, { weekday: 'short' })}
                                                 </span>
                                             </div>
                                         </div>
@@ -343,7 +308,7 @@ const ProgramManager: React.FC = () => {
                                         )}
                                     </td>
                                     <td className="px-6 py-4 whitespace-nowrap text-right">
-                                        <div className="flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                        <div className="flex justify-end gap-1">
                                             <button 
                                                 onClick={() => { setCurrentProgram(p); setIsEditing(true); }} 
                                                 className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-full transition-colors"
@@ -369,59 +334,8 @@ const ProgramManager: React.FC = () => {
         )}
       </div>
 
-      {/* Editor Modal */}
       {isEditing && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
-            <div className="bg-white p-6 md:p-8 rounded-3xl shadow-2xl w-full max-w-lg overflow-y-auto max-h-[90vh] border border-slate-100">
-                <div className="flex justify-between items-center mb-6 border-b border-slate-100 pb-4">
-                    <h3 className="text-2xl font-bold text-slate-800">{currentProgram.id ? 'Edit Event' : 'New Ministry Event'}</h3>
-                    <button onClick={() => setIsEditing(false)} className="text-slate-400 hover:text-slate-600 p-1 hover:bg-slate-100 rounded-full transition-colors">
-                        <X className="w-6 h-6" />
-                    </button>
-                </div>
-                
-                <div className="space-y-5">
-                    <div>
-                        <label className="block text-sm font-bold text-slate-700 mb-1">Date <span className="text-rose-500">*</span></label>
-                        <input type="date" className="w-full border border-slate-200 rounded-xl px-4 py-3 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-slate-700" 
-                            value={currentProgram.date || ''} 
-                            onChange={e => setCurrentProgram({...currentProgram, date: e.target.value})} />
-                    </div>
-                    <div>
-                        <label className="block text-sm font-bold text-slate-700 mb-1">Activity Description <span className="text-rose-500">*</span></label>
-                        <textarea rows={3} className="w-full border border-slate-200 rounded-xl px-4 py-3 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none resize-none text-slate-700" 
-                            placeholder="e.g. Sunday Service & Communion"
-                            value={currentProgram.activity_description || ''} 
-                            onChange={e => setCurrentProgram({...currentProgram, activity_description: e.target.value})} />
-                    </div>
-                    <div className="grid grid-cols-2 gap-4">
-                        <div>
-                            <label className="block text-sm font-bold text-slate-700 mb-1">Venue</label>
-                            <input type="text" className="w-full border border-slate-200 rounded-xl px-4 py-3 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-slate-700" 
-                                placeholder="Main Hall"
-                                value={currentProgram.venue || ''} 
-                                onChange={e => setCurrentProgram({...currentProgram, venue: e.target.value})} />
-                        </div>
-                        <div>
-                            <label className="block text-sm font-bold text-slate-700 mb-1">Lead</label>
-                            <input type="text" className="w-full border border-slate-200 rounded-xl px-4 py-3 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-slate-700" 
-                                placeholder="Rev. Minister"
-                                value={currentProgram.lead || ''} 
-                                onChange={e => setCurrentProgram({...currentProgram, lead: e.target.value})} />
-                        </div>
-                    </div>
-                </div>
-                
-                <div className="mt-8 flex justify-end gap-3 pt-4 border-t border-slate-100">
-                    <button onClick={() => setIsEditing(false)} className="px-6 py-3 text-slate-600 hover:bg-slate-100 rounded-xl font-bold transition-colors">
-                        Cancel
-                    </button>
-                    <button onClick={handleSave} className="px-8 py-3 bg-blue-600 text-white hover:bg-blue-700 rounded-xl font-bold flex items-center shadow-md hover:shadow-lg transition-all transform active:scale-95">
-                        <Save className="w-4 h-4 mr-2" /> Save Event
-                    </button>
-                </div>
-            </div>
-        </div>
+        <ProgramEditor program={currentProgram} onClose={() => setIsEditing(false)} onSaved={fetchPrograms} />
       )}
     </div>
   );

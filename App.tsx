@@ -28,6 +28,8 @@ const MeetingMinutes = lazy(() => import('./components/MeetingMinutes'));
 const MinisterDiary = lazy(() => import('./components/MinisterDiary'));
 const JohnWesley = lazy(() => import('./components/JohnWesley'));
 const BookOfWorship = lazy(() => import('./components/BookOfWorship'));
+const ServicePlanner = lazy(() => import('./components/ServicePlanner'));
+const ProgramsCalendar = lazy(() => import('./components/ProgramsCalendar'));
 const AdminPanel = lazy(() => import('./components/AdminPanel'));
 const Feedback = lazy(() => import('./components/Feedback'));
 
@@ -193,6 +195,10 @@ const App: React.FC = () => {
           <Route path="/" element={<Layout><Home /></Layout>} />
 
           <Route path="/sermons" element={<Layout><SermonBuilder /></Layout>} />
+
+          <Route path="/service-planner" element={<Layout><ServicePlanner /></Layout>} />
+
+          <Route path="/programs" element={<Layout><ProgramsCalendar /></Layout>} />
 
           <Route path="/sermon-notes" element={<Layout><SermonNotes /></Layout>} />
 
