@@ -5,7 +5,7 @@ import {
   LayoutDashboard, Book, CheckSquare, Lightbulb, Menu, X, Settings, 
   Home, Calendar, Music, Bell, Scroll, Flame, HeartHandshake, 
   ChevronRight, PenTool, ClipboardList, BookHeart, BookOpen, Moon, Sun, LogOut, ShieldCheck, MessageSquarePlus,
-  CalendarDays, ListOrdered
+  Users, CalendarDays, ListOrdered
 } from 'lucide-react';
 import { Save, Search } from 'lucide-react';
 import { useDarkMode } from '../hooks/useDarkMode';
@@ -75,6 +75,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         { to: '/sermon-notes', label: 'Sermon Notes', icon: PenTool, showOnBottom: false },
         { to: '/devotion', label: 'Devotion', icon: Flame, showOnBottom: false },
         { to: '/christian-calendar', label: 'Calendar', icon: Calendar, showOnBottom: false },
+        { to: '/members', label: 'Members & Visits', icon: Users, showOnBottom: false },
         { to: '/counseling', label: 'Counseling', icon: HeartHandshake, showOnBottom: false },
         { to: '/ideas', label: 'Ideas Journal', icon: Lightbulb, showOnBottom: false },
         { to: '/diary', label: 'Minister\'s Diary', icon: BookHeart, showOnBottom: false },
