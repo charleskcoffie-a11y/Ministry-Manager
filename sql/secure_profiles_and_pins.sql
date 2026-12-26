@@ -12,7 +12,16 @@
 
 BEGIN;
 
+CREATE SCHEMA IF NOT EXISTS extensions;
 CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
+-- An earlier setup script may have installed it in the public schema.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_extension
+             WHERE extname = 'pgcrypto' AND extnamespace <> 'extensions'::regnamespace) THEN
+    ALTER EXTENSION pgcrypto SET SCHEMA extensions;
+  END IF;
+END $$;
 
 -- ── 1. PROFILES ─────────────────────────────────────────────
 CREATE OR REPLACE FUNCTION public.is_admin()

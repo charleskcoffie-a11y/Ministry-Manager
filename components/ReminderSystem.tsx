@@ -42,8 +42,12 @@ const ReminderSystem: React.FC = () => {
   const [aiLoading, setAiLoading] = useState(false);
   const [aiMessage, setAiMessage] = useState('');
 
+  const [now, setNow] = useState(() => new Date());
+
   useEffect(() => {
     fetchReminders();
+    const timer = window.setInterval(() => setNow(new Date()), 30_000);
+    return () => window.clearInterval(timer);
   }, []);
 
   const fetchReminders = async () => {
@@ -54,6 +58,7 @@ const ReminderSystem: React.FC = () => {
       .order('start_date', { ascending: true });
     
     if (data && !error) setReminders(data);
+    setNow(new Date());
     setLoading(false);
   };
 
@@ -241,7 +246,7 @@ const ReminderSystem: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredReminders.map(r => {
-              const { due, next } = reminderTiming(r);
+              const { due, next } = reminderTiming(r, now);
               return (
                 <div key={r.id} className="bg-white rounded-xl shadow-sm border border-gray-100 hover:shadow-md transition-all p-5 group">
                     <div className="flex justify-between items-start mb-4">
