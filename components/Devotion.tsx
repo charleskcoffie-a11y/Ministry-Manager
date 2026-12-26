@@ -484,7 +484,7 @@ Prayer: ${generatedContent.prayer}
             )}
         </div>
 
-        {loading && view === 'full' && <p role="status">Generating your devotion…</p>}
+        {loading && <p role="status">Generating your devotion… This can take a minute or so when the AI service is busy.</p>}
         {generationNotice && (
           <div role="status" className="flex items-center justify-between gap-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
             <span>{generationNotice}</span>

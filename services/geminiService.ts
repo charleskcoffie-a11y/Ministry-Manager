@@ -109,6 +109,7 @@ const handleGeminiError = (label: string, error: unknown, statusCode = 0) => {
 const invokeGeminiText = async (
   { model, contents, config }: GeminiProxyRequest,
   onFailure?: (status: number, message: string) => void,
+  signal?: AbortSignal,
 ) => {
   const targetUrl = useSupabaseEdgeFunction ? getSupabaseEdgeUrl() : getAiProxyUrl();
 
@@ -125,6 +126,7 @@ const invokeGeminiText = async (
           : {}),
       },
       body: JSON.stringify({ model, contents, config }),
+      signal,
     });
 
     const payload = await response.json().catch(() => null) as { error?: string; text?: string } | null;
@@ -296,11 +298,23 @@ export interface DevotionalResponse {
   calendarTag?: string;
 }
 
+// Tried in order. Overloads and quotas often affect one model at a time, so each retry uses a different one.
+const DEVOTION_MODELS = ['gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.6-flash'];
+const DEVOTION_RETRY_DELAYS_MS = [1500, 4000];
+const DEVOTION_TIMEOUT_MS = 25_000;
+
 type DevotionResult = { devotion: DevotionalResponse } | { error: string };
+
+// Another model cannot help when the proxy itself is missing or the key is absent or rejected.
+const isPermanentDevotionFailure = (status: number, message: string) =>
+  status === 401 || status === 403 || status === 404 || /GEMINI_API_KEY/.test(message) || isBlockedGeminiError(message);
 
 function devotionFailureMessage(status: number, message: string): string {
   if (status === 429 || /quota|resource.exhausted|rate.limit|too many requests/i.test(message)) {
     return 'The AI service has reached its request limit. Try again later.';
+  }
+  if (/overload|unavailable|high demand/i.test(message)) {
+    return 'The AI service is very busy right now. Please try again in a few minutes.';
   }
   if (status === 0) return 'The app could not reach the AI service. Check your connection and try again.';
   if (status === 401 || status === 403 || /api.key|permission.denied/i.test(message)) {
@@ -327,34 +341,55 @@ For cardReflection, write two short paragraphs separated by a blank line, 45–6
 When the request names a Christian observance, relate the reading to it.`;
   const requiredReading = ['title', 'scripture', 'content', 'reflectionQuestion', 'prayer'];
   const fields = [...requiredReading, 'cardReflection'];
-  let error = 'The AI service returned an incomplete devotion. Please try again.';
-  const text = await invokeGeminiText({
-    model: 'gemini-2.5-flash',
-    contents: JSON.stringify(context),
-    config: {
-      systemInstruction: systemPrompt,
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: Object.fromEntries(fields.map(key => [key, { type: Type.STRING }])),
-        required: fields,
-      },
-    },
-  }, (status, detail) => { error = devotionFailureMessage(status, detail); });
+  const incomplete = 'The AI service returned an incomplete devotion. Please try again.';
+  let error = incomplete;
 
-  if (!text) return { error };
-  try {
-    const reading = JSON.parse(text);
-    if (!requiredReading.every(key => typeof reading?.[key] === 'string' && reading[key].trim())) return { error };
-    return { devotion: {
-      date: context.date, seasonId: context.seasonId, calendarTag: input.calendarTag,
-      title: reading.title, scripture: input.scripture || reading.scripture,
-      content: reading.content, reflectionQuestion: reading.reflectionQuestion, prayer: reading.prayer,
-      cardReflection: typeof reading.cardReflection === 'string' ? reading.cardReflection.trim() : undefined,
-    } };
-  } catch {
-    return { error };
+  for (const [attempt, model] of DEVOTION_MODELS.entries()) {
+    if (attempt > 0) {
+      await new Promise(resolve => setTimeout(resolve, DEVOTION_RETRY_DELAYS_MS[attempt - 1]));
+    }
+
+    error = incomplete;
+    let permanent = false;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), DEVOTION_TIMEOUT_MS);
+    const text = await invokeGeminiText({
+      model,
+      contents: JSON.stringify(context),
+      config: {
+        systemInstruction: systemPrompt,
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: Object.fromEntries(fields.map(key => [key, { type: Type.STRING }])),
+          required: fields,
+        },
+      },
+    }, (status, detail) => {
+      permanent = isPermanentDevotionFailure(status, detail);
+      error = controller.signal.aborted
+        ? 'The AI service took too long to answer. Please try again.'
+        : devotionFailureMessage(status, detail);
+    }, controller.signal);
+    clearTimeout(timer);
+
+    if (permanent) break;
+    if (!text) continue;
+    try {
+      const reading = JSON.parse(text);
+      if (!requiredReading.every(key => typeof reading?.[key] === 'string' && reading[key].trim())) continue;
+      return { devotion: {
+        date: context.date, seasonId: context.seasonId, calendarTag: input.calendarTag,
+        title: reading.title, scripture: input.scripture || reading.scripture,
+        content: reading.content, reflectionQuestion: reading.reflectionQuestion, prayer: reading.prayer,
+        cardReflection: typeof reading.cardReflection === 'string' ? reading.cardReflection.trim() : undefined,
+      } };
+    } catch {
+      // Malformed JSON: try the next model.
+    }
   }
+
+  return { error };
 };
 
 export interface SermonAIResponse {
