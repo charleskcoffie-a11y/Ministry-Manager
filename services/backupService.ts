@@ -1,6 +1,6 @@
 import { supabase } from '../supabaseClient';
 import { buildBackupHtml, type BackupSection } from '../utils/backupHtml';
-import { unsavedNotesKey } from './constitutionNotes';
+import { loadConstitutionNotes } from './constitutionNotes';
 import { fetchAllRows } from './fetchAllRows';
 
 type Row = Record<string, unknown>;
@@ -15,7 +15,13 @@ interface BackupTable {
   parent?: { table: string; key: string };
   /** Where rows are kept on this device until the table is added to the database. */
   deviceKey?: (userId: string) => string;
+  /** Reads the rows in place of the table. */
+  load?: () => Promise<Row[]>;
 }
+
+// This sends changes waiting on the device first, or includes them if they can't be sent.
+const loadConstitutionNoteRows = async (): Promise<Row[]> =>
+  (await loadConstitutionNotes()).notes.map((note) => ({ ...note }));
 
 const COUNSELING_TABLE: BackupTable = {
   table: 'counseling_sessions', label: 'Counseling notes', titleField: 'initials', dateField: 'created_at',
@@ -36,7 +42,7 @@ const TABLES: BackupTable[] = [
   { table: 'church_members', label: 'Members', titleField: 'full_name' },
   { table: 'member_bereavements', label: 'Bereavements', parent: { table: 'church_members', key: 'member_id' } },
   { table: 'member_visits', label: 'Visits', parent: { table: 'church_members', key: 'member_id' } },
-  { table: 'constitution_notes', label: 'Constitution notes and favourites', titleField: 'label', dateField: 'updated_at', deviceKey: unsavedNotesKey },
+  { table: 'constitution_notes', label: 'Constitution notes and favourites', titleField: 'label', dateField: 'updated_at', load: loadConstitutionNoteRows },
   { table: 'book_of_worship_notes', label: 'Book of Worship notes', orderBy: 'section_id' },
   { table: 'book_of_worship_annotations', label: 'Book of Worship highlights', dateField: 'created_at' },
 ];
@@ -53,7 +59,9 @@ const readDeviceRows = (key: string): Row[] => {
   }
 };
 
-const loadTable = async ({ table, orderBy, deviceKey }: BackupTable, userId: string): Promise<Row[]> => {
+const loadTable = async ({ table, orderBy, deviceKey, load }: BackupTable, userId: string): Promise<Row[]> => {
+  if (load) return load();
+
   let rows: Row[] = [];
   try {
     rows = await fetchAllRows<Row>(table, orderBy);

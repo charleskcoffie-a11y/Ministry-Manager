@@ -73,7 +73,7 @@ const MAX_HEADING_LENGTH = 140;
 const MAX_TITLE_LENGTH = 90;
 const TITLE_WORDS = 14;
 const MIN_TITLE_MATCH = 0.8;
-// Matches closer together than this are shown as one result.
+// Matches in one passage closer together than this are shown as one result.
 const SAME_RESULT_DISTANCE = 160;
 const WORDS_WINDOW = 400;
 
@@ -265,7 +265,7 @@ const matchHeadings = (passages: Passage[], mainHeadings: Heading[]): Heading[] 
 
 /** True for scraps left by scanning, such as "LJ" or "r '", which are not worth showing. */
 export const isScanNoise = (text: string) =>
-  text.length <= 14 && !/[A-Za-z]{3}/.test(text) && !/s\s?\.\s?[o0]/i.test(text);
+  text.length <= 14 && !/[A-Za-z]{3}/.test(text) && text.search(SO_REFERENCE) < 0;
 
 export const buildConstitutionIndex = (allPassages: Passage[], main?: ConstitutionIndex): ConstitutionIndex => {
   const passages = allPassages.filter(({ text }) => !isScanNoise(text));
@@ -385,10 +385,12 @@ const searchText = (index: ConstitutionIndex, query: string): ConstitutionResult
   };
 
   const phraseResults: ConstitutionResult[] = [];
-  let previousEnd = -Infinity;
+  let shownAt = -Infinity;
   for (const at of findAll(index.folded, phrase)) {
-    if (at - previousEnd > SAME_RESULT_DISTANCE) phraseResults.push(toResult('phrase', at, at + phrase.length));
-    previousEnd = at + phrase.length;
+    const isSamePassage = shownAt >= 0 && index.foldedIndex[at] === index.foldedIndex[shownAt];
+    if (isSamePassage && at - shownAt <= SAME_RESULT_DISTANCE) continue;
+    phraseResults.push(toResult('phrase', at, at + phrase.length));
+    shownAt = at;
   }
   const tokens = [...new Set(phrase.replace(/\bso (?=\d)/g, 'so_').split(' '))].map((token) => token.replace('_', ' '));
   if (phraseResults.length > 0 || tokens.length < 2) return headingsFirst(index, phraseResults);

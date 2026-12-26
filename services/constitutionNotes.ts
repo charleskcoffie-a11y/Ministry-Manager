@@ -30,8 +30,7 @@ const LAST_USER_KEY = 'ministryManager.constitutionNotes.user';
 const OLD_BOOKMARKS_KEY = 'standing_orders_doc_bookmarks_v1';
 
 const savedKey = (userId: string) => `ministryManager.constitutionNotes.${userId}`;
-/** Notes on this device that are not in the database yet. The backup reads them too. */
-export const unsavedNotesKey = (userId: string) => `${savedKey(userId)}.unsaved`;
+const unsavedNotesKey = (userId: string) => `${savedKey(userId)}.unsaved`;
 const removedKey = (userId: string) => `${savedKey(userId)}.removed`;
 
 const isMissingTable = (error: unknown) =>
@@ -85,7 +84,10 @@ const readDevice = (userId: string) => readList<ConstitutionNote>(savedKey(userI
 const sendWaiting = async (userId: string) => {
   const unsaved = readList<ConstitutionNote>(unsavedNotesKey(userId)) ?? [];
   if (unsaved.length > 0) {
-    const { error } = await supabase.from(TABLE).upsert(unsaved, { onConflict: 'user_id,version,passage_id' });
+    // Notes read from the database carry a user_id. Rows sent together must have the same fields, or the
+    // missing ones are sent as null.
+    const rows = unsaved.map((note) => ({ ...note, user_id: userId }));
+    const { error } = await supabase.from(TABLE).upsert(rows, { onConflict: 'user_id,version,passage_id' });
     if (error) throw error;
     writeList(unsavedNotesKey(userId), []);
   }
