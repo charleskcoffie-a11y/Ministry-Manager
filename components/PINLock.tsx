@@ -1,20 +1,22 @@
 
 import React, { useState, useEffect } from 'react';
 import { Delete, AlertCircle, BookOpen } from 'lucide-react';
+import { checkPin } from '../services/pinService';
 
 interface PINLockProps {
   onUnlock: () => void;
-  correctPin: string;
+  pinLength: number;
 }
 
-const PINLock: React.FC<PINLockProps> = ({ onUnlock, correctPin }) => {
+const PINLock: React.FC<PINLockProps> = ({ onUnlock, pinLength }) => {
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [shake, setShake] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [checking, setChecking] = useState(false);
 
   const handlePress = (num: string) => {
-    if (pin.length < 6) {
+    if (!checking && !success && pin.length < pinLength) {
       setPin(prev => prev + num);
       setError('');
     }
@@ -23,25 +25,27 @@ const PINLock: React.FC<PINLockProps> = ({ onUnlock, correctPin }) => {
   const handleClear = () => { setPin(''); setError(''); };
   const handleBackspace = () => { setPin(prev => prev.slice(0, -1)); setError(''); };
 
-  const attemptUnlock = (entered: string) => {
-    if (entered === correctPin) {
+  const attemptUnlock = async (entered: string) => {
+    if (checking || success) return;
+    setChecking(true);
+    const result = await checkPin(entered);
+    setChecking(false);
+    if (result.ok) {
       setSuccess(true);
       setTimeout(() => onUnlock(), 400);
     } else {
-      setError('Incorrect PIN');
+      setError(result.message);
       setShake(true);
       setTimeout(() => { setShake(false); setPin(''); }, 500);
     }
   };
 
   useEffect(() => {
-    if (pin.length === correctPin.length && pin.length > 0) {
+    if (pin.length === pinLength) {
       const timer = setTimeout(() => attemptUnlock(pin), 200);
       return () => clearTimeout(timer);
     }
-  }, [pin, correctPin]);
-
-  const pinLength = Math.max(correctPin.length, 4);
+  }, [pin, pinLength]);
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center p-4 relative overflow-hidden"
@@ -137,10 +141,10 @@ const PINLock: React.FC<PINLockProps> = ({ onUnlock, correctPin }) => {
           </div>
 
           {/* Submit button */}
-          <button onClick={() => attemptUnlock(pin)} disabled={pin.length === 0 || success}
+          <button onClick={() => attemptUnlock(pin)} disabled={pin.length === 0 || checking || success}
             className="w-full py-3.5 rounded-2xl font-bold text-sm text-white transition-all disabled:opacity-30 mt-1"
             style={{ background: 'linear-gradient(135deg, #4f46e5, #7c3aed)', boxShadow: '0 8px 24px rgba(79,70,229,0.35)' }}>
-            Unlock App
+            {checking ? 'Checking…' : 'Unlock App'}
           </button>
         </div>
       </div>

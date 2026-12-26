@@ -1,13 +1,12 @@
 import React, { useState } from 'react';
 import { ShieldCheck, AlertCircle } from 'lucide-react';
-import { supabase } from '../supabaseClient';
+import { savePin } from '../services/pinService';
 
 interface SetPINProps {
-  userId: string;
-  onPinSet: (pin: string) => void;
+  onPinSet: (length: number) => void;
 }
 
-const SetPIN: React.FC<SetPINProps> = ({ userId, onPinSet }) => {
+const SetPIN: React.FC<SetPINProps> = ({ onPinSet }) => {
   const [pin, setPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [step, setStep] = useState<'enter' | 'confirm'>('enter');
@@ -62,20 +61,17 @@ const SetPIN: React.FC<SetPINProps> = ({ userId, onPinSet }) => {
           return;
         }
         setSaving(true);
-        const { error: dbError } = await supabase
-          .from('user_profiles')
-          .update({ pin })
-          .eq('id', userId);
+        const result = await savePin(pin);
         setSaving(false);
-        if (dbError) {
-          setError('Failed to save PIN. Please try again.');
+        if (!result.ok) {
+          setError(result.message);
           return;
         }
-        onPinSet(pin);
+        onPinSet(pin.length);
       }, 300);
       return () => clearTimeout(timer);
     }
-  }, [confirmPin, pin, step, userId, onPinSet]);
+  }, [confirmPin, pin, step, onPinSet]);
 
   const currentValue = step === 'enter' ? pin : confirmPin;
 

@@ -48,9 +48,10 @@ export interface Reminder {
   title: string;
   category: ReminderCategory;
   frequency: ReminderFrequency;
-  start_date: string; // ISO string (YYYY-MM-DDTHH:mm)
+  start_date: string; // ISO timestamp of the first occurrence
   notes?: string;
   is_active: boolean;
+  last_done_at?: string | null; // when an occurrence was last marked done
   created_at?: string;
 }
 

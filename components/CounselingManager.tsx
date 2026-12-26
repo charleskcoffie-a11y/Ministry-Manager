@@ -1,6 +1,9 @@
 
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../supabaseClient';
+import { fromLocalInput, toLocalInput } from '../utils/reminderSchedule';
+import { announceReminderChange } from '../services/reminderService';
+import { checkPin } from '../services/pinService';
 import { CounselingSession, CaseType, CounselingStatus } from '../types';
 import { 
   ShieldCheck, Lock, Unlock, Eye, EyeOff, User, 
@@ -12,41 +15,13 @@ import {
 const CASE_TYPES: CaseType[] = ['Marriage', 'Family', 'Addiction', 'Youth', 'Bereavement', 'Spiritual', 'Other'];
 const STATUSES: CounselingStatus[] = ['Open', 'In Progress', 'Closed'];
 
-const normalizeCounselingCode = (value: unknown): string | null => {
-    if (typeof value === 'string' && /^\d{4,6}$/.test(value)) return value;
-
-    if (value && typeof value === 'object') {
-        const maybeCode = (value as { code?: unknown }).code;
-        if (typeof maybeCode === 'string' && /^\d{4,6}$/.test(maybeCode)) {
-            return maybeCode;
-        }
-    }
-
-    return null;
-};
-
 const CounselingManager: React.FC = () => {
   // Security State
   const [isLocked, setIsLocked] = useState(true);
   const [blurMode, setBlurMode] = useState(true);
   const [inputCode, setInputCode] = useState('');
   const [lockError, setLockError] = useState('');
-  const [masterCode, setMasterCode] = useState<string | null>(null);
-
-  // Load the user's personal PIN from user_profiles
-  useEffect(() => {
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (!user) return;
-      supabase
-        .from('user_profiles')
-        .select('pin')
-        .eq('id', user.id)
-        .single()
-        .then(({ data }) => {
-          setMasterCode(data?.pin ?? null);
-        });
-    });
-  }, []);
+  const [checking, setChecking] = useState(false);
 
   // Data State
   const [sessions, setSessions] = useState<CounselingSession[]>([]);
@@ -75,20 +50,15 @@ const CounselingManager: React.FC = () => {
       }
     }, [isLocked]);
 
-  const handleUnlock = (e: React.FormEvent) => {
+  const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!masterCode) {
-      setLockError('PIN not set. Please set your login PIN first.');
-      return;
-    }
-    if (inputCode.trim() === masterCode) {
-      setIsLocked(false);
-      setLockError('');
-      setInputCode('');
-    } else {
-      setLockError('Incorrect PIN');
-      setInputCode('');
-    }
+    if (checking) return;
+    setChecking(true);
+    const result = await checkPin(inputCode.trim());
+    setChecking(false);
+    setInputCode('');
+    setLockError(result.message);
+    if (result.ok) setIsLocked(false);
   };
 
   const fetchSessions = async () => {
@@ -107,41 +77,49 @@ const CounselingManager: React.FC = () => {
     if (!editingSession.initials || !editingSession.case_type) return;
 
     let savedSessionId = editingSession.id;
+    const followUpDate = editingSession.follow_up_date ? fromLocalInput(editingSession.follow_up_date) : null;
+    const sessionData = { ...editingSession, follow_up_date: followUpDate };
+    const reportFailure = () => alert('Could not save this record. Please try again.');
 
     if (editingSession.id) {
       // Update
       const { error } = await supabase
         .from('counseling_sessions')
-        .update(editingSession)
+        .update(sessionData)
         .eq('id', editingSession.id);
-      if (!error) fetchSessions();
+      if (error) return reportFailure();
+      fetchSessions();
     } else {
       // Create
       const { data, error } = await supabase
         .from('counseling_sessions')
-        .insert([editingSession])
+        .insert([sessionData])
         .select()
         .single();
       
-      if (data) savedSessionId = data.id;
-      if (!error) fetchSessions();
+      if (error) return reportFailure();
+      savedSessionId = data.id;
+      fetchSessions();
     }
 
     // Handle Reminder Creation
-    if (createReminder && editingSession.follow_up_date && savedSessionId) {
+    if (createReminder && followUpDate && savedSessionId) {
         const { error: reminderError } = await supabase
             .from('reminders')
             .insert([{
                 title: `Counseling Follow-up: ${editingSession.initials}`,
                 category: 'Counseling',
                 frequency: 'One-time',
-                start_date: editingSession.follow_up_date,
+                start_date: followUpDate,
                 notes: `Follow up on case regarding ${editingSession.case_type}.`,
                 is_active: true
             }]);
         
         if (reminderError) console.error("Failed to create reminder", reminderError);
-        else alert("Reminder created successfully!");
+        else {
+            announceReminderChange();
+            alert("Reminder created successfully!");
+        }
     }
 
     closeModal();
@@ -166,7 +144,7 @@ const CounselingManager: React.FC = () => {
   const openEditModal = (session: CounselingSession) => {
     setEditingSession({
         ...session,
-        follow_up_date: session.follow_up_date ? new Date(session.follow_up_date).toISOString().slice(0, 16) : ''
+        follow_up_date: session.follow_up_date ? toLocalInput(session.follow_up_date) : ''
     });
     setCreateReminder(false);
     setIsModalOpen(true);
@@ -227,7 +205,7 @@ const CounselingManager: React.FC = () => {
                           <KeyRound className="absolute left-4 top-3.5 h-5 w-5 text-gray-400" />
                           <input 
                               type="password" 
-                              placeholder="Enter Master Code"
+                              placeholder="Enter your login PIN"
                               className="w-full pl-12 pr-4 py-3.5 bg-slate-50 border-none rounded-xl focus:ring-2 focus:ring-slate-400 focus:bg-white transition-all outline-none font-medium text-slate-800 placeholder-slate-400"
                               value={inputCode}
                               onChange={(e) => setInputCode(e.target.value)}

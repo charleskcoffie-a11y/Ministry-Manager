@@ -328,6 +328,9 @@ create policy "Public access" on daily_verses for all using (true);
 -- alter table ideas add column title text;
 ```
 
+4. The script above leaves the tables open to everyone. Before entering any real data, run these files from `sql/` in order: `user_profiles.sql`, `add_pin_to_user_profiles.sql`, the remaining table scripts, `per_user_migration.sql`, `admin_setup.sql`, and finally `secure_profiles_and_pins.sql`. The last one limits personal records to their owner, hashes PINs, and lets only an admin approve people. Its final query should return no rows.
+
+
 ## Meeting Minutes – Supabase SQL Setup
 
 Run the following SQL in your Supabase SQL Editor to set up the Meeting Minutes feature.

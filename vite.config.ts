@@ -23,6 +23,7 @@ export default defineConfig(({ mode }) => {
         VitePWA({
           registerType: "autoUpdate",
           workbox: {
+            importScripts: ['notification-click.js'],
             clientsClaim: true,
             skipWaiting: true,
             cleanupOutdatedCaches: true,
