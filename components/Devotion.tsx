@@ -1,23 +1,25 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { Heart, Sparkles, Loader2, Save, Calendar, Filter, ChevronRight, BookOpen, Sun, Moon, Leaf, Snowflake, Lightbulb, ArrowLeft, Share2, FileDown } from 'lucide-react';
-import { generateDevotional, DevotionalResponse } from '../services/geminiService';
+import { Heart, Sparkles, Loader2, Save, Calendar, Filter, ChevronRight, BookOpen, Sun, Moon, Leaf, Snowflake, Lightbulb, ArrowLeft, Share2, Library, Pencil, RefreshCw } from 'lucide-react';
+import { generateDevotional, type DevotionalParams, type DevotionalResponse } from '../services/geminiService';
 import { supabase } from '../supabaseClient';
 import DevotionShareCards from './DevotionShareCards';
-import { getPreparedDevotion } from '../utils/preparedDevotions';
-import { SpecialDay, specialDayFor, upcomingSpecialDays } from '../utils/churchCalendar';
+import DevotionEditor from './DevotionEditor';
+import DevotionLibrary from './DevotionLibrary';
+import DevotionStylePicker from './DevotionStylePicker';
+import { useDevotionLibrary } from '../hooks/useDevotionLibrary';
+import { useWeekPreparation } from '../hooks/useWeekPreparation';
+import { fromSaved, type SavedDevotion } from '../services/devotionLibrary';
+import { devotionLabels, languageNames, loadDevotionStyle, saveDevotionStyle, type DevotionStyle } from '../utils/devotionStyles';
+import { getGeneralPreparedDevotion, getPreparedDevotion } from '../utils/preparedDevotions';
 import { useLocalDay } from '../hooks/useLocalDay';
-import { DailyVersePlan } from '../utils/dailyVersePlan';
-import { getVerseByReference } from '../services/dailyVerseService';
+import { DailyVersePlan, type DailyPlan } from '../utils/dailyVersePlan';
+import { getScriptureText, getVerseByReference } from '../services/dailyVerseService';
 import { DailyVerse } from '../types';
 import { useLocation } from 'react-router-dom';
 
 // --- Configuration Data ---
 const DEVOTION_CONFIG = {
-  settings: {
-    allowDateFilter: true,
-    allowSeasonFilter: true
-  },
   seasons: [
     { id: "EPIPHANY", name: "Epiphany", icon: Sun, color: "text-yellow-600", bg: "bg-yellow-50" },
     { id: "LENT", name: "Lent", icon: Moon, color: "text-purple-600", bg: "bg-purple-50" },
@@ -40,14 +42,12 @@ const Devotion: React.FC = () => {
   const todayStr = useLocalDay();
   const pdfContentRef = useRef<HTMLDivElement>(null);
   
-  // Modes: 'today', 'date', 'season'
-  const [mode, setMode] = useState<'today' | 'date' | 'season'>('today');
+  const [mode, setMode] = useState<'today' | 'date' | 'season' | 'library'>('today');
   const [view, setView] = useState<'flash' | 'full'>('flash');
   
   // State
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
   const [selectedSeasonId, setSelectedSeasonId] = useState<string | null>(null);
-  const [customTopic, setCustomTopic] = useState('');
   
   // Generation State
   const [generatedContent, setGeneratedContent] = useState<DevotionalResponse | null>(null);
@@ -59,49 +59,34 @@ const Devotion: React.FC = () => {
   const [dailyVerse, setDailyVerse] = useState<DailyVerse | null>(null);
   const [verseLoading, setVerseLoading] = useState(false);
 
-  const [readingSource, setReadingSource] = useState<'AI-generated devotion' | 'Prepared devotion'>('Prepared devotion');
   const [generationNotice, setGenerationNotice] = useState('');
-  const [retryParams, setRetryParams] = useState<Parameters<typeof generateDevotional>[0] | null>(null);
+  const [retryParams, setRetryParams] = useState<DevotionalParams | null>(null);
+  const [retryFresh, setRetryFresh] = useState(false);
   const generationId = useRef(0);
   const handledEntry = useRef('');
-  const passedScripture = mode === 'today' && location.state?.verseDay === todayStr
-    ? location.state.scripture : null;
 
-  // Logic to determine active plan
-  const activePlan = useMemo(() => {
-    // If scripture was passed from Home, use it instead of date-based calculation
-    if (passedScripture) {
-        return {
-            date: todayStr,
-            scripture: passedScripture,
-            theme: "Verse of the Day",
-            seasonId: "ORDINARY_TIME",
-            calendarTag: "Daily Word",
-            importance: "normal"
-        };
+  const [style, setStyle] = useState(loadDevotionStyle);
+  const library = useDevotionLibrary();
+  const week = useWeekPreparation(library);
+  // The library entry on screen; a prepared devotion has none until it is edited.
+  const [record, setRecord] = useState<SavedDevotion | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [passage, setPassage] = useState<Awaited<ReturnType<typeof getScriptureText>>>(null);
+  const openReference = generatedContent?.scripture;
+  useEffect(() => {
+    let active = true;
+    setPassage(null);
+    if (openReference) {
+      getScriptureText(openReference).then(found => { if (active) setPassage(found); })
+        .catch(error => console.warn('Could not load the scripture:', error));
     }
+    return () => { active = false; };
+  }, [openReference]);
 
-    const targetDate = mode === 'today' ? todayStr : selectedDate;
-    
-    // 1. Check special days first
-    const specialMatch = specialDayFor(targetDate);
-    if (specialMatch) return specialMatch;
-
-    // 2. Use Daily Verse Plan for normal days
-    if (mode === 'today' || mode === 'date') {
-        const verseRef = DailyVersePlan.verseForDate(new Date(targetDate + 'T00:00:00'));
-        return {
-            date: targetDate,
-            scripture: verseRef,
-            theme: "Verse of the Day", // Generic theme, to be refined by verse content or AI
-            seasonId: "ORDINARY_TIME", // Could calculate proper season here if needed
-            calendarTag: "Daily Word",
-            importance: "normal"
-        };
-    }
-    
-    return null;
-  }, [mode, selectedDate, todayStr, passedScripture]);
+  const activePlan = useMemo(
+    () => DailyVersePlan.planForDate(mode === 'date' ? selectedDate : todayStr),
+    [mode, selectedDate, todayStr],
+  );
 
   // Fetch verse content when active plan changes
   useEffect(() => {
@@ -122,56 +107,105 @@ const Devotion: React.FC = () => {
       return () => { current = false; };
   }, [activePlan]);
 
-  // Special days of the chosen season, from the past two weeks onward
-  const seasonEntries = useMemo(() => {
-    if (!selectedSeasonId) return [];
-    const from = new Date(`${todayStr}T00:00:00`);
-    from.setDate(from.getDate() - 14);
-    return upcomingSpecialDays(DailyVersePlan.localDateKey(from)).filter(p => p.seasonId === selectedSeasonId);
-  }, [selectedSeasonId, todayStr]);
+  const seasonEntries = useMemo(
+    () => selectedSeasonId ? DailyVersePlan.seasonDays(selectedSeasonId, todayStr) : [],
+    [selectedSeasonId, todayStr],
+  );
 
   const getSeasonInfo = (id: string) => DEVOTION_CONFIG.seasons.find(s => s.id === id);
 
-  const handleGenerate = async (params: any = {}) => {
+  const openSaved = (row: SavedDevotion) => {
+    ++generationId.current;
+    setLoading(false);
+    setGenerationNotice('');
+    setRetryParams(null);
+    setEditing(false);
+    setRecord(row);
+    setGeneratedContent(fromSaved(row));
+    setView('full');
+  };
+
+  const changeStyle = (next: DevotionStyle) => {
+    setStyle(next);
+    saveDevotionStyle(next);
+  };
+
+  // Opens the saved devotion for this day and style, or writes one. "fresh" always writes a new one.
+  const handleGenerate = async (params: DevotionalParams, fresh = false) => {
     const request = ++generationId.current;
     setGenerationNotice('');
     setRetryParams(null);
     setLoading(true);
-    
-    // Build parameters based on mode and state
-    let finalParams = { ...params };
 
-    if (!finalParams.scripture && !finalParams.theme) {
-        if (activePlan) {
-            finalParams = { ...activePlan };
-        } else if (customTopic) {
-            finalParams.topic = customTopic;
-            finalParams.seasonId = 'ORDINARY_TIME';
-        } else {
-            finalParams.date = mode === 'today' ? todayStr : selectedDate;
-            finalParams.seasonId = selectedSeasonId || 'ORDINARY_TIME';
-        }
-    }
-
+    const finalParams = { ...params, style: params.style || style };
     try {
+      if (!fresh && finalParams.date && finalParams.scripture) {
+        await library.ready();
+        if (request !== generationId.current) return;
+        const saved = library.find(finalParams.date, finalParams.scripture, finalParams.style);
+        if (saved) return openSaved(saved);
+      }
+
       const result = await generateDevotional(finalParams);
-      if (request !== generationId.current) return;
       if ('devotion' in result) {
-        setReadingSource('AI-generated devotion');
+        let saved: SavedDevotion | null = null;
+        let notice = '';
+        try {
+          saved = await library.save(result.devotion);
+        } catch (error) {
+          console.error('Could not save the devotion:', error);
+          notice = 'This devotion could not be saved to your library.';
+        }
+        // It is still saved if the person has moved on to something else.
+        if (request !== generationId.current) return;
+        setRecord(saved);
+        setGenerationNotice(notice);
         setGeneratedContent(result.devotion);
         setView('full');
-      } else {
-        const prepared = getPreparedDevotion(finalParams.scripture);
-        if (prepared) {
-          setReadingSource('Prepared devotion');
-          setGeneratedContent({ ...finalParams, ...prepared });
+      } else if (request === generationId.current) {
+        if (fresh) {
+          setGenerationNotice(`${result.error} Your saved devotion has not changed.`);
+        } else {
+          const day = finalParams.date || todayStr;
+          const prepared = getPreparedDevotion(finalParams.scripture) || getGeneralPreparedDevotion(day);
+          setRecord(null);
+          setGeneratedContent({
+            date: day, seasonId: finalParams.seasonId, calendarTag: finalParams.calendarTag, ...prepared,
+          });
           setView('full');
+          const differs = prepared.scripture !== finalParams.scripture;
+          setGenerationNotice(`${result.error} Here is a prepared English devotion${differs ? ` on ${prepared.scripture}` : ''} meanwhile.`);
         }
-        setGenerationNotice(result.error);
         setRetryParams(finalParams);
+        setRetryFresh(fresh);
       }
     } finally {
       if (request === generationId.current) setLoading(false);
+    }
+  };
+
+  const writeAnother = () => {
+    if (!record) return;
+    void handleGenerate({
+      date: record.devotion_date, scripture: record.scripture, seasonId: record.season_id || undefined,
+      calendarTag: record.calendar_tag || undefined,
+      style: { length: record.length, audience: record.audience, language: record.language },
+    }, true);
+  };
+
+  const saveEdit = async (edited: DevotionalResponse) => {
+    const saved = await library.save(edited, record || undefined);
+    setRecord(saved);
+    setGeneratedContent(fromSaved(saved));
+    setEditing(false);
+  };
+
+  const markReviewed = async () => {
+    if (!generatedContent || !record) return;
+    try {
+      setRecord(await library.save(generatedContent, record, true));
+    } catch {
+      setGenerationNotice('That could not be saved. Please try again.');
     }
   };
 
@@ -191,7 +225,7 @@ Date: ${generatedContent.date}
 Title: ${generatedContent.title}
 
 Scripture:
-${generatedContent.scripture}
+${generatedContent.scripture}${passage ? `\n${passage.text} (${passage.translation})` : ''}
 
 Reflection:
 ${generatedContent.content}
@@ -221,7 +255,7 @@ ${generatedContent.prayer}`;
       const dateStrFinal = new Date(generatedContent.date + 'T12:00:00').toLocaleDateString('en-US', {
         weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
       });
-      const finalDoc = createDevotionPdf(generatedContent, dateStrFinal);
+      const finalDoc = await createDevotionPdf(generatedContent, dateStrFinal, await getScriptureText(generatedContent.scripture));
 
       // Generate PDF as blob for sharing
       const pdfBlob = finalDoc.output('blob');
@@ -264,15 +298,13 @@ ${generatedContent.prayer}`;
       // Fallback: Share as text
       const shareText = `${generatedContent.title}
 
-${generatedContent.scripture}
-
-${dailyVerse?.text || ''}
+${generatedContent.scripture}${passage ? `\n${passage.text} (${passage.translation})` : ''}
 
 ${generatedContent.content}
 
-Reflection: ${generatedContent.reflectionQuestion}
+${labels.reflection}: ${generatedContent.reflectionQuestion}
 
-Prayer: ${generatedContent.prayer}
+${labels.prayer}: ${generatedContent.prayer}
 
 - Rev C K. Coffie`;
 
@@ -294,11 +326,14 @@ Prayer: ${generatedContent.prayer}
     }
   };
 
+  const labels = devotionLabels[generatedContent?.style?.language || 'en'];
+
   const handleReset = () => {
       ++generationId.current;
       setGenerationNotice('');
       setRetryParams(null);
       setLoading(false);
+      setEditing(false);
       setView('flash');
   };
 
@@ -310,7 +345,7 @@ Prayer: ${generatedContent.prayer}
 
   // --- Render Components ---
 
-  const renderFlashCard = (plan: Omit<SpecialDay, 'seasonId' | 'importance'> & { seasonId: string; importance: string }) => {
+  const renderFlashCard = (plan: DailyPlan) => {
       const season = getSeasonInfo(plan.seasonId);
       const SeasonIcon = season?.icon || Leaf;
 
@@ -354,7 +389,7 @@ Prayer: ${generatedContent.prayer}
                 {/* Main: Title & Scripture */}
                 <div className="flex-1 flex flex-col justify-center space-y-6 text-center">
                     <div>
-                         <span className="text-xs font-bold uppercase tracking-widest opacity-70 mb-2 block">Verse of the Day</span>
+                         <span className="text-xs font-bold uppercase tracking-widest opacity-70 mb-2 block">{plan.theme}</span>
                          <h2 className="text-3xl md:text-5xl font-serif font-bold leading-tight">{plan.scripture}</h2>
                     </div>
                     
@@ -383,7 +418,7 @@ Prayer: ${generatedContent.prayer}
                         className={`inline-flex items-center gap-2 px-8 py-4 rounded-xl font-bold text-lg transition-transform active:scale-95 shadow-lg ${hasBgImage ? 'bg-white/20 backdrop-blur-md hover:bg-white/30 text-white border border-white/30' : 'bg-primary text-white hover:bg-blue-600'}`}
                     >
                         {loading ? <Loader2 className="animate-spin w-5 h-5"/> : <BookOpen className="w-5 h-5" />}
-                        Read Full Devotion
+                        {library.find(plan.date, plan.scripture, style) ? 'Open Saved Devotion' : 'Read Full Devotion'}
                     </button>
                     {/* Season Tag Bottom */}
                     <div className="mt-4 flex items-center justify-center gap-2 opacity-60 text-sm">
@@ -416,15 +451,16 @@ Prayer: ${generatedContent.prayer}
             
             {/* Navigation Tabs - Hidden if viewing full content to focus reading */}
             {view === 'flash' && (
-                <div className="flex bg-gray-100 p-1 rounded-lg self-start md:self-auto">
+                <div className="flex flex-wrap bg-gray-100 p-1 rounded-lg self-start md:self-auto">
                     {[
                         { id: 'today', label: 'Today', icon: Sun },
                         { id: 'date', label: 'Pick Date', icon: Calendar },
-                        { id: 'season', label: 'Season', icon: Filter }
+                        { id: 'season', label: 'Season', icon: Filter },
+                        { id: 'library', label: 'Library', icon: Library }
                     ].map(tab => (
                         <button
                             key={tab.id}
-                            onClick={() => { handleReset(); setMode(tab.id as any); setGeneratedContent(null); setCustomTopic(''); }}
+                            onClick={() => { handleReset(); setMode(tab.id as any); setGeneratedContent(null); }}
                             className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all ${mode === tab.id ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
                         >
                             <tab.icon className="w-4 h-4" />
@@ -440,39 +476,18 @@ Prayer: ${generatedContent.prayer}
           <div role="status" className="flex items-center justify-between gap-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
             <span>{generationNotice}</span>
             {retryParams && <button className="font-semibold underline" disabled={loading}
-              onClick={() => handleGenerate(retryParams)}>Try again</button>}
+              onClick={() => handleGenerate(retryParams, retryFresh)}>Try again</button>}
           </div>
         )}
         {/* --- VIEW: FLASH SCREEN (DEFAULT) --- */}
         {view === 'flash' && (
-            <div className="animate-fade-in">
+            <div className="animate-fade-in space-y-6">
+                <DevotionStylePicker style={style} onChange={changeStyle} disabled={loading || !!week.writing} />
+                {mode === 'library' && (
+                    <DevotionLibrary library={library} week={week} style={style} today={todayStr} onOpen={openSaved} />
+                )}
                 {mode === 'today' && (
-                     activePlan ? renderFlashCard(activePlan) : (
-                        // Fallback Flash Card for No Plan (Should rarely happen with DailyVersePlan)
-                        <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-2xl p-10 text-center border border-blue-100 min-h-[300px] flex flex-col justify-center">
-                            <Sun className="w-16 h-16 text-yellow-500 mx-auto mb-4" />
-                            <h2 className="text-2xl font-bold text-gray-800 mb-2">Open Devotion</h2>
-                            <p className="text-gray-600 mb-8 max-w-lg mx-auto">
-                                Enter a topic to generate a fresh devotion.
-                            </p>
-                            <div className="max-w-md mx-auto relative w-full">
-                                <input 
-                                    type="text"
-                                    placeholder="e.g. Grace, Psalm 23..."
-                                    className="w-full pl-4 pr-32 py-4 rounded-xl border-0 shadow-md focus:ring-2 focus:ring-blue-500"
-                                    value={customTopic}
-                                    onChange={e => setCustomTopic(e.target.value)}
-                                />
-                                <button 
-                                    onClick={() => handleGenerate()}
-                                    disabled={!customTopic && !loading}
-                                    className="absolute right-2 top-2 bottom-2 bg-blue-600 text-white px-4 rounded-lg font-medium hover:bg-blue-700 disabled:opacity-50 disabled:bg-gray-400"
-                                >
-                                    {loading ? <Loader2 className="animate-spin"/> : 'Generate'}
-                                </button>
-                            </div>
-                        </div>
-                     )
+                    activePlan && renderFlashCard(activePlan)
                 )}
 
                 {mode === 'date' && (
@@ -488,13 +503,7 @@ Prayer: ${generatedContent.prayer}
                         </div>
                         {activePlan ? renderFlashCard(activePlan) : (
                              <div className="text-center py-12 bg-gray-50 rounded-xl border border-dashed border-gray-300">
-                                <p className="text-gray-500 mb-4">No scheduled plan for this date.</p>
-                                <button 
-                                   onClick={() => handleGenerate()}
-                                   className="px-6 py-3 bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 font-medium shadow-sm"
-                                >
-                                   Generate Standard Devotion
-                                </button>
+                                <p className="text-gray-500">Choose a date to see its reading.</p>
                             </div>
                         )}
                     </div>
@@ -513,7 +522,7 @@ Prayer: ${generatedContent.prayer}
                                         <season.icon className={`w-8 h-8 ${season.color} mb-3`} />
                                         <h3 className={`font-bold text-lg ${season.color}`}>{season.name}</h3>
                                         <p className="text-sm text-gray-500 mt-1">
-                                            Select to view plans
+                                            See the daily readings
                                         </p>
                                     </button>
                                 ))}
@@ -534,15 +543,17 @@ Prayer: ${generatedContent.prayer}
                                      })()}
                                 </h2>
                                 <div className="grid gap-4">
-                                    {seasonEntries.length > 0 ? seasonEntries.map((plan, idx) => (
-                                        <div key={idx} className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 flex justify-between items-center group hover:border-blue-200 transition-colors">
+                                    {seasonEntries.length > 0 ? seasonEntries.map(plan => (
+                                        <div key={plan.date} className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 flex justify-between items-center group hover:border-blue-200 transition-colors">
                                             <div>
-                                                <div className="text-xs font-bold text-gray-400 uppercase mb-1">{new Date(plan.date + 'T00:00:00').toLocaleDateString()}</div>
+                                                <div className="text-xs font-bold text-gray-500 uppercase mb-1">{new Date(plan.date + 'T00:00:00').toLocaleDateString()}{plan.importance !== 'normal' && ` · ${plan.calendarTag}`}</div>
                                                 <h3 className="text-lg font-bold text-gray-800">{plan.theme}</h3>
                                                 <p className="text-gray-500 text-sm">{plan.scripture}</p>
                                             </div>
                                             <button 
                                                 onClick={() => handleGenerate(plan)}
+                                                disabled={loading}
+                                                aria-label={`Read the devotion for ${plan.theme}`}
                                                 className="w-10 h-10 rounded-full bg-gray-50 flex items-center justify-center text-gray-400 group-hover:bg-blue-600 group-hover:text-white transition-all"
                                             >
                                                 <ChevronRight className="w-5 h-5" />
@@ -560,14 +571,23 @@ Prayer: ${generatedContent.prayer}
         )}
 
         {/* --- VIEW: FULL CONTENT --- */}
-        {view === 'full' && generatedContent && (
+        {view === 'full' && generatedContent && editing && (
+            <DevotionEditor devotion={generatedContent} onSave={saveEdit} onCancel={() => setEditing(false)} />
+        )}
+        {view === 'full' && generatedContent && !editing && record && record.language !== 'en' && !record.reviewed && (
+            <div role="note" className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-amber-50 p-4 text-sm text-amber-900">
+                <span>This {languageNames[record.language]} was written by AI. Please check the wording before you share it.</span>
+                <button type="button" onClick={markReviewed} className="font-semibold underline">I’ve checked it</button>
+            </div>
+        )}
+        {view === 'full' && generatedContent && !editing && (
             <div ref={pdfContentRef} className="bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden animate-fade-in ring-1 ring-black/5">
                 <div className="bg-gradient-to-b from-white to-gray-50 p-8 md:p-12">
                     
                     {/* Header: Date & Title */}
                     <div className="mb-8 text-center">
                          <span className="inline-block mb-3 text-xs font-bold tracking-widest text-gray-400 uppercase">
-                            {readingSource} · {generatedContent.calendarTag || generatedContent.seasonId || generatedContent.date}
+                            {record ? 'In your library' : 'Prepared devotion'} · {generatedContent.calendarTag || generatedContent.seasonId || generatedContent.date}
                          </span>
                          <h1 className="text-3xl md:text-4xl font-serif font-bold text-gray-900 mb-6 leading-tight">
                             {generatedContent.title}
@@ -578,8 +598,9 @@ Prayer: ${generatedContent.prayer}
                     {/* Scripture Quote */}
                     <div className="bg-red-50/50 border-l-4 border-red-500 p-6 my-8 rounded-r-lg">
                         <p className="font-serif text-xl md:text-2xl text-red-900 italic leading-relaxed">
-                            "{generatedContent.scripture}"
+                            {passage ? passage.text : generatedContent.scripture}
                         </p>
+                        {passage && <p className="mt-3 font-semibold text-red-900">{generatedContent.scripture} ({passage.translation})</p>}
                     </div>
 
                     {/* Main Content */}
@@ -593,7 +614,7 @@ Prayer: ${generatedContent.prayer}
                             <div className="absolute -top-3 -left-3 bg-white p-2 rounded-full border border-blue-100 shadow-sm">
                                 <Lightbulb className="w-5 h-5 text-blue-600" />
                             </div>
-                            <h3 className="font-bold text-blue-900 mb-2 ml-2">Reflection</h3>
+                            <h3 className="font-bold text-blue-900 mb-2 ml-2">{labels.reflection}</h3>
                             <p className="text-blue-800 italic leading-relaxed">
                                 {generatedContent.reflectionQuestion}
                             </p>
@@ -603,7 +624,7 @@ Prayer: ${generatedContent.prayer}
                              <div className="absolute -top-3 -left-3 bg-white p-2 rounded-full border border-gray-200 shadow-sm">
                                 <Heart className="w-5 h-5 text-red-500" />
                             </div>
-                            <h3 className="font-bold text-gray-900 mb-2 ml-2">Prayer</h3>
+                            <h3 className="font-bold text-gray-900 mb-2 ml-2">{labels.prayer}</h3>
                             <p className="text-gray-700 font-serif leading-relaxed">
                                 {generatedContent.prayer}
                             </p>
@@ -622,6 +643,22 @@ Prayer: ${generatedContent.prayer}
                         >
                             Close
                         </button>
+                        <button
+                            onClick={() => setEditing(true)}
+                            disabled={loading}
+                            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-3 bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-100 font-medium shadow-sm"
+                        >
+                            <Pencil className="w-4 h-4"/> Edit
+                        </button>
+                        {record && (
+                            <button
+                                onClick={writeAnother}
+                                disabled={loading}
+                                className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-3 bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-100 font-medium shadow-sm disabled:opacity-60"
+                            >
+                                {loading ? <Loader2 className="w-4 h-4 animate-spin"/> : <RefreshCw className="w-4 h-4"/>} Write another
+                            </button>
+                        )}
                         <button 
                             onClick={handleShare} 
                             disabled={sharing} 
@@ -636,7 +673,7 @@ Prayer: ${generatedContent.prayer}
                             className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-gray-900 text-white rounded-lg hover:bg-black font-medium shadow-sm transition-colors"
                         >
                             {saving ? <Loader2 className="w-4 h-4 animate-spin"/> : <Save className="w-4 h-4"/>}
-                            Save
+                            Save to Journal
                         </button>
                     </div>
                 </div>

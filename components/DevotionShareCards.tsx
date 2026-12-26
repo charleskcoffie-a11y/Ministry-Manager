@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Download, Share2, X } from 'lucide-react';
 import type { DevotionalResponse } from '../services/geminiService';
-import { createDevotionCard } from '../utils/devotionCards';
+import { getScriptureText } from '../services/dailyVerseService';
+import { createDevotionCard, hasFullCard } from '../utils/devotionCards';
 
 const canShareFiles = (files: File[]) => {
   try {
@@ -18,6 +19,7 @@ export default function DevotionShareCards({ devotion }: { devotion: DevotionalR
   const [sharing, setSharing] = useState(false);
   const [notice, setNotice] = useState('');
   const [failed, setFailed] = useState(false);
+  const [full, setFull] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -27,7 +29,7 @@ export default function DevotionShareCards({ devotion }: { devotion: DevotionalR
     setFailed(false);
     setCard(null);
     setNotice('');
-    createDevotionCard(devotion).then(file => {
+    getScriptureText(devotion.scripture).then(passage => createDevotionCard(devotion, passage, full)).then(file => {
       if (!active) return;
       url = URL.createObjectURL(file);
       setCard({ file, url });
@@ -36,7 +38,7 @@ export default function DevotionShareCards({ devotion }: { devotion: DevotionalR
       active = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [open, devotion, attempt]);
+  }, [open, devotion, full, attempt]);
 
   const share = async (files: File[]) => {
     setSharing(true);
@@ -68,6 +70,16 @@ export default function DevotionShareCards({ devotion }: { devotion: DevotionalR
           <button type="button" aria-label="Close card preview" onClick={() => dialog.current?.close()}
             className="rounded-full p-2 hover:bg-slate-100"><X size={20} /></button>
         </div>
+        {hasFullCard(devotion) && (
+          <div role="group" aria-label="Text on the card" className="mb-3 flex rounded-lg bg-slate-100 p-1 text-sm font-medium">
+            {[false, true].map(choice => (
+              <button key={String(choice)} type="button" aria-pressed={full === choice} onClick={() => setFull(choice)}
+                className={`flex-1 rounded-md px-3 py-2 ${full === choice ? 'bg-white shadow-sm' : 'text-slate-600'}`}>
+                {choice ? 'Full devotion' : 'Short version'}
+              </button>
+            ))}
+          </div>
+        )}
         {card ? (
           <>
             <div className="rounded-lg bg-stone-100 p-2">

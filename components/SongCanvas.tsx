@@ -1,6 +1,8 @@
 import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
+import { getOfflineSongs } from '../services/offlineLibrary';
+import { shouldUseSavedCopy } from '../utils/connection';
 import { DEFAULT_SUPABASE_URL } from '../config/supabaseDefaults.js';
 import { Song } from '../types';
 import {
@@ -508,11 +510,25 @@ const SongCanvas: React.FC = () => {
   }, [favoriteSongIds, favoritesStorageMode]);
 
   useEffect(() => {
+    const loadSavedSongs = async () => {
+      const savedSongs = await getOfflineSongs();
+      if (!savedSongs) return false;
+
+      const sideBySideSongs = (savedSongs as SideBySideSong[])
+        .filter((song) => SIDE_BY_SIDE_COLLECTIONS.includes(song.collection))
+        .sort(sortSongs);
+      setSongs(sideBySideSongs);
+      setSelectedSong((current) => current ?? sideBySideSongs[0] ?? null);
+      return true;
+    };
+
     const fetchSongs = async () => {
       setLoading(true);
       setErrorMsg(null);
 
       try {
+        if (shouldUseSavedCopy() && await loadSavedSongs()) return;
+
         const { data: favoriteRows, error: favoritesError } = await supabase
           .from('song_canvas_favorites')
           .select('song_id');
@@ -610,6 +626,7 @@ const SongCanvas: React.FC = () => {
         }
       } catch (error: any) {
         console.error('Error loading side-by-side songs:', error);
+        if (await loadSavedSongs()) return;
         setErrorMsg(error.message || 'Failed to load Song Canvas content.');
       } finally {
         setLoading(false);

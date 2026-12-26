@@ -3,6 +3,18 @@ import { supabase } from '../supabaseClient';
 import { DailyVerse } from '../types';
 import { DailyVersePlan } from '../utils/dailyVersePlan';
 
+// The reading plan's passages come with the app, so they show in full without a connection.
+const getBundledText = async (reference: string): Promise<string | undefined> => {
+  const { default: texts } = await import('../data/readingTexts.json');
+  return (texts as Record<string, string>)[reference];
+};
+
+/** The full text of a passage and its translation, or null when it cannot be found. */
+export const getScriptureText = async (reference: string): Promise<{ text: string; translation: string } | null> => {
+  const verse = await getVerseByReference(reference);
+  return verse.id.startsWith('local-fallback') ? null : { text: verse.text, translation: verse.translation };
+};
+
 export const getVerseByReference = async (reference: string): Promise<DailyVerse> => {
   // First, check if verse exists in Supabase
   const { data, error } = await supabase
@@ -15,6 +27,18 @@ export const getVerseByReference = async (reference: string): Promise<DailyVerse
 
   if (error) {
     console.error("Error fetching verse:", error);
+  }
+
+  const bundled = await getBundledText(reference);
+  // NET rows were saved automatically; any other translation was chosen by the person.
+  if (bundled && (!data?.text || data.translation === 'NET')) {
+    return {
+      id: data?.id || `plan-${reference}`,
+      reference,
+      translation: 'BSB',
+      text: bundled,
+      image_url: data?.image_url || null,
+    } as DailyVerse;
   }
 
   if (data && data.text) {
@@ -34,7 +58,7 @@ export const getVerseByReference = async (reference: string): Promise<DailyVerse
       
       if (apiData && apiData.length > 0) {
         // Combine all verses if multiple verses returned
-        const verseText = apiData.map((v: any) => v.text).join(' ');
+        const verseText = apiData.map((v: any) => v.text).join(' ').replace(/<[^>]+>/g, '');
         
         // Save to Supabase for future use
         const verseData: DailyVerse = {

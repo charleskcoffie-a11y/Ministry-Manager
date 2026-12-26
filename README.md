@@ -330,6 +330,9 @@ create policy "Public access" on daily_verses for all using (true);
 
 4. The script above leaves the tables open to everyone. Before entering any real data, run these files from `sql/` in order: `user_profiles.sql`, `add_pin_to_user_profiles.sql`, the remaining table scripts, `per_user_migration.sql`, `admin_setup.sql`, and finally `secure_profiles_and_pins.sql`. The last one limits personal records to their owner, hashes PINs, and lets only an admin approve people. Its final query should return no rows.
 
+## Members & Visits – Supabase SQL Setup
+
+Run [sql/members_visitation.sql](sql/members_visitation.sql) in your Supabase SQL Editor. It creates `church_members`, `member_visits` and `member_bereavements`. Each row is visible only to the approved user who created it. The script needs `user_profiles` ([sql/user_profiles.sql](sql/user_profiles.sql)) and is safe to run again.
 
 ## Meeting Minutes – Supabase SQL Setup
 

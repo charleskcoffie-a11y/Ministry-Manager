@@ -927,12 +927,7 @@ const Home: React.FC = () => {
                                 <div className="flex gap-2">
                                     <Link 
                                         to="/devotion" 
-                                        state={{ 
-                                            autoGenerate: true,
-                                            verseDay,
-                                            scripture: todaysVerse.reference, 
-                                            theme: "Verse of the Day"
-                                        }}
+                                        state={{ autoGenerate: true }}
                                         className="flex-1 text-center bg-red-50 text-red-700 font-bold py-2 rounded-lg text-xs uppercase tracking-wider hover:bg-red-100 transition-colors"
                                     >
                                         Read Devotion

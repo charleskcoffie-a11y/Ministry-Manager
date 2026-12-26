@@ -1,6 +1,9 @@
 
 import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
+import OfflineApp from './components/OfflineApp';
+import { clearOfflineLibrary, refreshOfflineLibraryIfStale } from './services/offlineLibrary';
+import { canReachServer, setAppStartedOffline } from './utils/connection';
 import { Loader2 } from 'lucide-react';
 import Layout from './components/Layout';
 import PINLock from './components/PINLock';
@@ -16,6 +19,7 @@ const StandingOrders = lazy(() => import('./components/StandingOrders'));
 const TaskManager = lazy(() => import('./components/TaskManager'));
 const ReminderSystem = lazy(() => import('./components/ReminderSystem'));
 const CounselingManager = lazy(() => import('./components/CounselingManager'));
+const MembersVisitation = lazy(() => import('./components/MembersVisitation'));
 const IdeasJournal = lazy(() => import('./components/IdeasJournal'));
 const Settings = lazy(() => import('./components/Settings'));
 const Devotion = lazy(() => import('./components/Devotion'));
@@ -28,8 +32,12 @@ const MeetingMinutes = lazy(() => import('./components/MeetingMinutes'));
 const MinisterDiary = lazy(() => import('./components/MinisterDiary'));
 const JohnWesley = lazy(() => import('./components/JohnWesley'));
 const BookOfWorship = lazy(() => import('./components/BookOfWorship'));
+const ServicePlanner = lazy(() => import('./components/ServicePlanner'));
+const ProgramsCalendar = lazy(() => import('./components/ProgramsCalendar'));
 const AdminPanel = lazy(() => import('./components/AdminPanel'));
 const Feedback = lazy(() => import('./components/Feedback'));
+const GlobalSearch = lazy(() => import('./components/GlobalSearch'));
+const BackupOffline = lazy(() => import('./components/BackupOffline'));
 
 declare const __APP_VERSION__: string;
 
@@ -77,14 +85,33 @@ const App: React.FC = () => {
   const [isUnlocked, setIsUnlocked] = useState<boolean>(() => {
     return sessionStorage.getItem('ministryAppUnlocked') === 'true';
   });
+  const [startedOffline, setStartedOffline] = useState(false);
+
+  useEffect(() => {
+    canReachServer().then((reachable) => {
+      if (reachable) return;
+      setAppStartedOffline(true);
+      setStartedOffline(true);
+    });
+  }, []);
+
+  const isOpen = Boolean(session && isApproved && isUnlocked);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setAppStartedOffline(false);
+    setStartedOffline(false);
+    void refreshOfflineLibraryIfStale();
+  }, [isOpen]);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       setSession(session);
+      if (event === 'SIGNED_OUT') void clearOfflineLibrary();
       if (!session) {
         sessionStorage.removeItem('ministryAppUnlocked');
         setIsUnlocked(false);
@@ -142,6 +169,11 @@ const App: React.FC = () => {
     await supabase.auth.signOut();
   };
 
+  // Started without internet, so the account can't be checked: show only what is saved on this device
+  if (startedOffline && !isOpen) {
+    return <OfflineApp />;
+  }
+
   // Still checking auth state
   if (session === undefined || (session && (isApproved === null || (isApproved && pinLength === undefined && !pinError)))) {
     return (
@@ -194,6 +226,10 @@ const App: React.FC = () => {
 
           <Route path="/sermons" element={<Layout><SermonBuilder /></Layout>} />
 
+          <Route path="/service-planner" element={<Layout><ServicePlanner /></Layout>} />
+
+          <Route path="/programs" element={<Layout><ProgramsCalendar /></Layout>} />
+
           <Route path="/sermon-notes" element={<Layout><SermonNotes /></Layout>} />
 
           <Route path="/devotion" element={<Layout><Devotion /></Layout>} />
@@ -214,6 +250,8 @@ const App: React.FC = () => {
           
           <Route path="/counseling" element={<Layout><CounselingManager /></Layout>} />
           
+          <Route path="/members" element={<Layout><MembersVisitation /></Layout>} />
+
           <Route path="/ideas" element={<Layout><IdeasJournal /></Layout>} />
           
           <Route path="/diary" element={<Layout><MinisterDiary /></Layout>} />
@@ -228,6 +266,10 @@ const App: React.FC = () => {
           
           <Route path="/feedback" element={<Layout><Feedback /></Layout>} />
           
+          <Route path="/search" element={<Layout><GlobalSearch /></Layout>} />
+
+          <Route path="/backup" element={<Layout><BackupOffline /></Layout>} />
+
           {/* Redirect unknown paths to home */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

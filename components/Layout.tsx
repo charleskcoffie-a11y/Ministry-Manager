@@ -4,8 +4,10 @@ import { Link, useLocation } from 'react-router-dom';
 import { 
   LayoutDashboard, Book, CheckSquare, Lightbulb, Menu, X, Settings, 
   Home, Calendar, Music, Bell, Scroll, Flame, HeartHandshake, 
-  ChevronRight, PenTool, ClipboardList, BookHeart, BookOpen, Moon, Sun, LogOut, ShieldCheck, MessageSquarePlus
+  ChevronRight, PenTool, ClipboardList, BookHeart, BookOpen, Moon, Sun, LogOut, ShieldCheck, MessageSquarePlus,
+  Users, CalendarDays, ListOrdered
 } from 'lucide-react';
+import { Save, Search } from 'lucide-react';
 import { useDarkMode } from '../hooks/useDarkMode';
 import { supabase } from '../supabaseClient';
 
@@ -58,6 +60,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
       title: 'Overview',
       items: [
         { to: '/', label: 'Home', icon: Home, showOnBottom: true, mobileLabel: 'Home' },
+        { to: '/search', label: 'Search', icon: Search, showOnBottom: false },
       ]
     },
     {
@@ -67,9 +70,12 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         { to: '/book-of-worship', label: 'Book of Worship', icon: BookOpen, showOnBottom: false },
         { to: '/song-canvas', label: 'Akan & English Songs', icon: Book, showOnBottom: false },
         { to: '/sermons', label: 'Sermon Builder', icon: Scroll, showOnBottom: false },
+        { to: '/service-planner', label: 'Service Planner', icon: ListOrdered, showOnBottom: false },
+        { to: '/programs', label: 'Programs Calendar', icon: CalendarDays, showOnBottom: false },
         { to: '/sermon-notes', label: 'Sermon Notes', icon: PenTool, showOnBottom: false },
         { to: '/devotion', label: 'Devotion', icon: Flame, showOnBottom: false },
         { to: '/christian-calendar', label: 'Calendar', icon: Calendar, showOnBottom: false },
+        { to: '/members', label: 'Members & Visits', icon: Users, showOnBottom: false },
         { to: '/counseling', label: 'Counseling', icon: HeartHandshake, showOnBottom: false },
         { to: '/ideas', label: 'Ideas Journal', icon: Lightbulb, showOnBottom: false },
         { to: '/diary', label: 'Minister\'s Diary', icon: BookHeart, showOnBottom: false },
@@ -83,6 +89,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         { to: '/reminders', label: 'Reminders', icon: Bell, showOnBottom: true, mobileLabel: 'Alerts' },
         { to: '/meetings', label: 'Meeting Minutes', icon: ClipboardList, showOnBottom: false },
         { to: '/standing-orders', label: 'Constitution', icon: Book, showOnBottom: false },
+        { to: '/backup', label: 'Backup & Offline', icon: Save, showOnBottom: false },
         { to: '/settings', label: 'Settings', icon: Settings, showOnBottom: false },
         { to: '/feedback', label: 'Send Feedback', icon: MessageSquarePlus, showOnBottom: false },
         ...(isAdmin ? [{ to: '/admin', label: 'Utility (Admin)', icon: ShieldCheck, showOnBottom: false }] : []),
@@ -211,6 +218,9 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
               </span>
           </div>
           <div className="flex items-center gap-1">
+              <Link to="/search" className="p-2 text-gray-500 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-full active:scale-95 transition-all" aria-label="Search">
+                  <Search className="w-5 h-5" />
+              </Link>
               <button onClick={toggleDark} className="p-2 text-gray-500 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-full active:scale-95 transition-all" aria-label="Toggle dark mode">
                   {isDark ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
               </button>

@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
+import { useOpenRecord } from '../hooks/useOpenRecord';
 import { Sermon, Song, ServiceHymnAiGuidance, ServiceHymnPlanRecord, ServiceHymnSelection, ServiceHymnSlot } from '../types';
 import { generateServiceHymnGuidance, generateSermonOutline, generateSermonSection, getAiErrorMessage, getAiFeatureStatus, ServiceHymnAiPlan } from '../services/geminiService';
 import { 
@@ -915,6 +916,11 @@ const SermonBuilder: React.FC = () => {
       setMode('edit');
   };
 
+  useOpenRecord((id) => {
+      const sermon = sermons.find((item) => item.id === id);
+      if (sermon) editSermon(sermon);
+  }, sermons.length > 0);
+
   // --- Array Helper Functions ---
   const updateList = (key: keyof Sermon, index: number, value: string) => {
     const list = [...(currentSermon[key] as string[])];
@@ -1145,6 +1151,17 @@ const SermonBuilder: React.FC = () => {
                           value={currentSermon.theme}
                           onChange={e => setCurrentSermon({...currentSermon, theme: e.target.value})}
                       />
+                  </div>
+                  <div>
+                      <label htmlFor="date-to-preach" className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-2">Preaching date</label>
+                      <input 
+                          id="date-to-preach"
+                          type="date" 
+                          className="w-full p-4 bg-gray-50 rounded-xl border-none focus:ring-2 focus:ring-indigo-600 text-lg"
+                          value={currentSermon.date_to_preach?.slice(0, 10) || ''}
+                          onChange={e => setCurrentSermon({...currentSermon, date_to_preach: e.target.value || null})}
+                      />
+                      <p className="mt-2 text-xs text-gray-500">Shows on the Programs Calendar.</p>
                   </div>
               </div>
 

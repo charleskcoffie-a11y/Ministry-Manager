@@ -1,3 +1,5 @@
+import { readingPlan } from './readingPlan';
+
 // Short readings for days when the devotional service is unavailable.
 const readings: Record<string, [string, string, string, string]> = {
   'Psalm 90:12': ['A wise heart', 'Ask God to show you the value of this particular day. Perhaps one visit or word of encouragement deserves time before other plans fill your calendar.', 'Who would you like to make time for today?', 'Lord, teach me to receive this day and use it well. Amen.'],
@@ -44,4 +46,11 @@ export function getPreparedDevotion(reference?: string) {
   if (!reading) return null;
   const [title, content, reflectionQuestion, prayer] = reading;
   return { title, content, reflectionQuestion, prayer, scripture: reference };
+}
+
+// A general reading for a day whose own passage has nothing prepared.
+export function getGeneralPreparedDevotion(dateKey: string) {
+  const references = readingPlan.ORDINARY_TIME.map(entry => entry.split('|')[0]).filter(reference => readings[reference]);
+  const day = Math.floor(Date.parse(`${dateKey}T00:00:00Z`) / 86_400_000) || 0;
+  return getPreparedDevotion(references[Math.abs(day) % references.length])!;
 }
