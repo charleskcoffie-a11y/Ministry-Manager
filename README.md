@@ -328,6 +328,10 @@ create policy "Public access" on daily_verses for all using (true);
 -- alter table ideas add column title text;
 ```
 
+## Members & Visits – Supabase SQL Setup
+
+Run [sql/members_visitation.sql](sql/members_visitation.sql) in your Supabase SQL Editor. It creates `church_members`, `member_visits` and `member_bereavements`. Each row is visible only to the approved user who created it. The script needs `user_profiles` ([sql/user_profiles.sql](sql/user_profiles.sql)) and is safe to run again.
+
 ## Meeting Minutes – Supabase SQL Setup
 
 Run the following SQL in your Supabase SQL Editor to set up the Meeting Minutes feature.

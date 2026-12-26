@@ -14,6 +14,7 @@ const StandingOrders = lazy(() => import('./components/StandingOrders'));
 const TaskManager = lazy(() => import('./components/TaskManager'));
 const ReminderSystem = lazy(() => import('./components/ReminderSystem'));
 const CounselingManager = lazy(() => import('./components/CounselingManager'));
+const MembersVisitation = lazy(() => import('./components/MembersVisitation'));
 const IdeasJournal = lazy(() => import('./components/IdeasJournal'));
 const Settings = lazy(() => import('./components/Settings'));
 const Devotion = lazy(() => import('./components/Devotion'));
@@ -208,6 +209,8 @@ const App: React.FC = () => {
           
           <Route path="/counseling" element={<Layout><CounselingManager /></Layout>} />
           
+          <Route path="/members" element={<Layout><MembersVisitation /></Layout>} />
+
           <Route path="/ideas" element={<Layout><IdeasJournal /></Layout>} />
           
           <Route path="/diary" element={<Layout><MinisterDiary /></Layout>} />

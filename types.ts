@@ -341,6 +341,44 @@ export interface DiaryEntry {
   created_at?: string;
 }
 
+// --- MEMBERS & VISITATION ---
+export type VisitType = 'Home visit' | 'Hospital visit' | 'Bereavement visit' | 'Home communion' | 'Phone call' | 'Other';
+
+export interface ChurchMember {
+  id: string;
+  full_name: string;
+  phone?: string | null;
+  address?: string | null;
+  group_name?: string | null;       // class, society or organisation
+  birth_day?: number | null;
+  birth_month?: number | null;      // 1-12
+  birth_year?: number | null;       // optional even when day and month are known
+  visit_every_days?: number | null; // null = no regular visits
+  notes?: string | null;
+  is_active: boolean;
+  created_at?: string;
+}
+
+export interface MemberVisit {
+  id: string;
+  member_id: string;
+  visit_date: string;           // YYYY-MM-DD
+  visit_type: VisitType;
+  notes?: string | null;
+  follow_up_on?: string | null; // YYYY-MM-DD
+  created_at?: string;
+}
+
+export interface MemberBereavement {
+  id: string;
+  member_id: string;
+  deceased_name: string;
+  relationship?: string | null;
+  date_of_death: string;        // YYYY-MM-DD
+  notes?: string | null;
+  created_at?: string;
+}
+
 // --- DAILY VERSE ---
 export interface DailyVerse {
   id: string;
