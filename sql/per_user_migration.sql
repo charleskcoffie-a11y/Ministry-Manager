@@ -211,6 +211,7 @@ BEGIN
   UPDATE public.book_of_worship_favorites SET user_id = admin_id WHERE user_id IS NULL;
 
   ALTER TABLE public.book_of_worship_favorites ALTER COLUMN user_id SET NOT NULL;
+  ALTER TABLE public.book_of_worship_favorites ALTER COLUMN user_id SET DEFAULT auth.uid();
   ALTER TABLE public.book_of_worship_favorites ADD PRIMARY KEY (user_id, section_id);
 
   DROP POLICY IF EXISTS "Allow public read bow favorites" ON public.book_of_worship_favorites;
@@ -231,6 +232,7 @@ BEGIN
   UPDATE public.book_of_worship_notes SET user_id = admin_id WHERE user_id IS NULL;
 
   ALTER TABLE public.book_of_worship_notes ALTER COLUMN user_id SET NOT NULL;
+  ALTER TABLE public.book_of_worship_notes ALTER COLUMN user_id SET DEFAULT auth.uid();
   ALTER TABLE public.book_of_worship_notes ADD PRIMARY KEY (user_id, section_id);
 
   DROP POLICY IF EXISTS "bow_notes_select" ON public.book_of_worship_notes;
@@ -252,6 +254,7 @@ BEGIN
   UPDATE public.song_canvas_favorites SET user_id = admin_id WHERE user_id IS NULL;
 
   ALTER TABLE public.song_canvas_favorites ALTER COLUMN user_id SET NOT NULL;
+  ALTER TABLE public.song_canvas_favorites ALTER COLUMN user_id SET DEFAULT auth.uid();
   ALTER TABLE public.song_canvas_favorites ADD PRIMARY KEY (user_id, song_id);
 
   DROP POLICY IF EXISTS "Allow public read song canvas favorites" ON public.song_canvas_favorites;
