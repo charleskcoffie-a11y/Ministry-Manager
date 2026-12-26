@@ -123,7 +123,7 @@ function drawScene(ctx: Ctx, theme: Theme, horizon: number) {
   ctx.fillRect(0, 0, width, horizon);
 
   const x = 930;
-  const y = motif === 'star' ? horizon - 150 : horizon - 84;
+  const y = motif === 'star' ? horizon - 106 : horizon - 60;
   const glow = ctx.createRadialGradient(x, y, 0, x, y, 340);
   glow.addColorStop(0, theme.glow);
   glow.addColorStop(1, `${theme.glow}00`);
@@ -153,10 +153,10 @@ function drawScene(ctx: Ctx, theme: Theme, horizon: number) {
   ctx.globalAlpha = 1;
   ctx.fillStyle = theme.glow;
   if (motif === 'star') {
-    drawStar(ctx, x, y, 100, 11);
+    drawStar(ctx, x, y, 74, 9);
   } else if (motif === 'flame') {
-    for (const [size, color] of [[0.64, '#ffcf5c'], [0.4, '#fff3c9']] as const) {
-      const base = y + 36;
+    for (const [size, color] of [[0.47, '#ffcf5c'], [0.29, '#fff3c9']] as const) {
+      const base = y + 26;
       ctx.fillStyle = color;
       ctx.beginPath();
       ctx.moveTo(x + 10 * size, base - 300 * size);
@@ -167,19 +167,19 @@ function drawScene(ctx: Ctx, theme: Theme, horizon: number) {
     }
   } else {
     ctx.beginPath();
-    ctx.arc(x, y, motif === 'sunrise' ? 78 : 62, 0, Math.PI * 2);
+    ctx.arc(x, y, motif === 'sunrise' ? 56 : 46, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  drawHill(ctx, theme.hills[0], horizon - 66, horizon - 132, horizon - 38, horizon + 30);
-  if (motif === 'cross' || motif === 'sunrise') drawCross(ctx, x, horizon - 54, 140, theme.hills[1]);
+  drawHill(ctx, theme.hills[0], horizon - 46, horizon - 88, horizon - 28, horizon + 24);
+  if (motif === 'cross' || motif === 'sunrise') drawCross(ctx, x, horizon - 38, 102, theme.hills[1]);
   if (motif === 'crosses') {
-    drawCross(ctx, x, horizon - 54, 142, theme.hills[1]);
-    drawCross(ctx, x - 88, horizon - 60, 98, theme.hills[1]);
-    drawCross(ctx, x + 88, horizon - 48, 98, theme.hills[1]);
+    drawCross(ctx, x, horizon - 38, 104, theme.hills[1]);
+    drawCross(ctx, x - 64, horizon - 42, 72, theme.hills[1]);
+    drawCross(ctx, x + 64, horizon - 34, 72, theme.hills[1]);
   }
-  drawHill(ctx, theme.hills[1], horizon - 18, horizon - 38, horizon - 80, horizon + 45);
-  drawHill(ctx, paper, horizon - 3, horizon + 28, horizon - 34, height);
+  drawHill(ctx, theme.hills[1], horizon - 14, horizon - 28, horizon - 56, horizon + 36);
+  drawHill(ctx, paper, horizon - 3, horizon + 20, horizon - 24, height);
 }
 
 function drawIcon(ctx: Ctx, name: 'Reflection' | 'Prayer', x: number, y: number, color: string) {
@@ -250,16 +250,18 @@ export async function createDevotionCard(
 
   // Akan letters are not in Fraunces, so set the whole title in one font rather than mixing two.
   const titleFamily = /[^\u0000-\u00ff‘’“”–—…]/u.test(title) ? '"Devotion Serif", Georgia, serif' : serif;
-  let titleSize = 88;
+  // One line keeps the banner small, so try that before wrapping. The limit leaves room for the picture on the right.
+  let titleSize = 0;
   let titleLines: string[] = [];
-  for (; titleSize >= 52; titleSize -= 6) {
-    ctx.font = `700 ${titleSize}px ${titleFamily}`;
-    titleLines = wrap(ctx, title, 770); // Leaves room for the picture on the right.
-    if (titleLines.length <= (titleSize > 64 ? 2 : 3)) break;
+  for (const [size, most] of [[78, 1], [72, 1], [66, 1], [60, 1], [74, 2], [66, 2], [60, 3], [52, 4]]) {
+    titleSize = size;
+    ctx.font = `700 ${size}px ${titleFamily}`;
+    titleLines = wrap(ctx, title, 770);
+    if (titleLines.length <= most) break;
   }
   const titleHeight = Math.round(titleSize * 1.08);
-  const titleTop = 154;
-  const horizon = titleTop + titleLines.length * titleHeight + 128;
+  const titleTop = 122;
+  const horizon = titleTop + titleLines.length * titleHeight + 88;
 
   // Use the largest text that fits. The scripture is always complete; only the devotion is ever shortened.
   const panelPad = 34;
@@ -303,14 +305,14 @@ export async function createDevotionCard(
   const tagWidth = ctx.measureText(tagText).width + 56;
   ctx.fillStyle = theme.glow;
   ctx.beginPath();
-  ctx.roundRect(inset, 64, tagWidth, 58, 29);
+  ctx.roundRect(inset, 44, tagWidth, 54, 27);
   ctx.fill();
   ctx.fillStyle = theme.sky[0];
-  ctx.fillText(tagText, inset + 28, 79);
+  ctx.fillText(tagText, inset + 28, 57);
   ctx.textAlign = 'right';
   ctx.fillStyle = '#ffffff';
   ctx.font = `500 32px ${sans}`;
-  ctx.fillText(dateLabel, width - inset, 78);
+  ctx.fillText(dateLabel, width - inset, 56);
   ctx.textAlign = 'left';
 
   ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
