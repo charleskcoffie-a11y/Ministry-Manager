@@ -1146,6 +1146,17 @@ const SermonBuilder: React.FC = () => {
                           onChange={e => setCurrentSermon({...currentSermon, theme: e.target.value})}
                       />
                   </div>
+                  <div>
+                      <label htmlFor="date-to-preach" className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-2">Preaching date</label>
+                      <input 
+                          id="date-to-preach"
+                          type="date" 
+                          className="w-full p-4 bg-gray-50 rounded-xl border-none focus:ring-2 focus:ring-indigo-600 text-lg"
+                          value={currentSermon.date_to_preach?.slice(0, 10) || ''}
+                          onChange={e => setCurrentSermon({...currentSermon, date_to_preach: e.target.value || null})}
+                      />
+                      <p className="mt-2 text-xs text-gray-500">Shows on the Programs Calendar.</p>
+                  </div>
               </div>
 
               {/* Service Hymn Planner */}

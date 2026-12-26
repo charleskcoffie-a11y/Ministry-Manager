@@ -4,7 +4,8 @@ import { Link, useLocation } from 'react-router-dom';
 import { 
   LayoutDashboard, Book, CheckSquare, Lightbulb, Menu, X, Settings, 
   Home, Calendar, Music, Bell, Scroll, Flame, HeartHandshake, 
-  ChevronRight, PenTool, ClipboardList, BookHeart, BookOpen, Moon, Sun, LogOut, ShieldCheck, MessageSquarePlus
+  ChevronRight, PenTool, ClipboardList, BookHeart, BookOpen, Moon, Sun, LogOut, ShieldCheck, MessageSquarePlus,
+  CalendarDays, ListOrdered
 } from 'lucide-react';
 import { useDarkMode } from '../hooks/useDarkMode';
 import { supabase } from '../supabaseClient';
@@ -67,6 +68,8 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         { to: '/book-of-worship', label: 'Book of Worship', icon: BookOpen, showOnBottom: false },
         { to: '/song-canvas', label: 'Akan & English Songs', icon: Book, showOnBottom: false },
         { to: '/sermons', label: 'Sermon Builder', icon: Scroll, showOnBottom: false },
+        { to: '/service-planner', label: 'Service Planner', icon: ListOrdered, showOnBottom: false },
+        { to: '/programs', label: 'Programs Calendar', icon: CalendarDays, showOnBottom: false },
         { to: '/sermon-notes', label: 'Sermon Notes', icon: PenTool, showOnBottom: false },
         { to: '/devotion', label: 'Devotion', icon: Flame, showOnBottom: false },
         { to: '/christian-calendar', label: 'Calendar', icon: Calendar, showOnBottom: false },
