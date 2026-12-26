@@ -1,6 +1,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../supabaseClient';
+import { checkPin } from '../services/pinService';
 import { CounselingSession, CaseType, CounselingStatus } from '../types';
 import { 
   ShieldCheck, Lock, Unlock, Eye, EyeOff, User, 
@@ -12,41 +13,13 @@ import {
 const CASE_TYPES: CaseType[] = ['Marriage', 'Family', 'Addiction', 'Youth', 'Bereavement', 'Spiritual', 'Other'];
 const STATUSES: CounselingStatus[] = ['Open', 'In Progress', 'Closed'];
 
-const normalizeCounselingCode = (value: unknown): string | null => {
-    if (typeof value === 'string' && /^\d{4,6}$/.test(value)) return value;
-
-    if (value && typeof value === 'object') {
-        const maybeCode = (value as { code?: unknown }).code;
-        if (typeof maybeCode === 'string' && /^\d{4,6}$/.test(maybeCode)) {
-            return maybeCode;
-        }
-    }
-
-    return null;
-};
-
 const CounselingManager: React.FC = () => {
   // Security State
   const [isLocked, setIsLocked] = useState(true);
   const [blurMode, setBlurMode] = useState(true);
   const [inputCode, setInputCode] = useState('');
   const [lockError, setLockError] = useState('');
-  const [masterCode, setMasterCode] = useState<string | null>(null);
-
-  // Load the user's personal PIN from user_profiles
-  useEffect(() => {
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (!user) return;
-      supabase
-        .from('user_profiles')
-        .select('pin')
-        .eq('id', user.id)
-        .single()
-        .then(({ data }) => {
-          setMasterCode(data?.pin ?? null);
-        });
-    });
-  }, []);
+  const [checking, setChecking] = useState(false);
 
   // Data State
   const [sessions, setSessions] = useState<CounselingSession[]>([]);
@@ -75,20 +48,15 @@ const CounselingManager: React.FC = () => {
       }
     }, [isLocked]);
 
-  const handleUnlock = (e: React.FormEvent) => {
+  const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!masterCode) {
-      setLockError('PIN not set. Please set your login PIN first.');
-      return;
-    }
-    if (inputCode.trim() === masterCode) {
-      setIsLocked(false);
-      setLockError('');
-      setInputCode('');
-    } else {
-      setLockError('Incorrect PIN');
-      setInputCode('');
-    }
+    if (checking) return;
+    setChecking(true);
+    const result = await checkPin(inputCode.trim());
+    setChecking(false);
+    setInputCode('');
+    setLockError(result.message);
+    if (result.ok) setIsLocked(false);
   };
 
   const fetchSessions = async () => {
@@ -227,7 +195,7 @@ const CounselingManager: React.FC = () => {
                           <KeyRound className="absolute left-4 top-3.5 h-5 w-5 text-gray-400" />
                           <input 
                               type="password" 
-                              placeholder="Enter Master Code"
+                              placeholder="Enter your login PIN"
                               className="w-full pl-12 pr-4 py-3.5 bg-slate-50 border-none rounded-xl focus:ring-2 focus:ring-slate-400 focus:bg-white transition-all outline-none font-medium text-slate-800 placeholder-slate-400"
                               value={inputCode}
                               onChange={(e) => setInputCode(e.target.value)}

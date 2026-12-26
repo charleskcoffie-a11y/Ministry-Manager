@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../supabaseClient';
+import { resetPinFor } from '../services/pinService';
 import { getAuthRedirectUrl } from '../utils/authRedirect';
 import { ShieldCheck, UserCheck, UserX, Loader2, RefreshCw, Crown, Clock, MessageSquare, Bug, Sparkles, MessageCircle, CheckCheck, Circle, KeyRound, Mail, Eye, UserRound, CalendarDays, BadgeCheck, ChevronRight, ChevronDown } from 'lucide-react';
 import Modal from './Modal';
@@ -168,10 +169,10 @@ const AdminPanel: React.FC = () => {
 
   const resetUserPin = async (user: UserProfile) => {
     setUpdating(user.id + '_pin');
-    const { error } = await supabase.from('user_profiles').update({ pin: null }).eq('id', user.id);
+    const error = await resetPinFor(user.id);
     setUpdating(null);
     if (error) {
-      setUserActionMessage({ type: 'error', text: `Failed to reset PIN for ${user.email}: ${error.message}` });
+      setUserActionMessage({ type: 'error', text: `Failed to reset PIN for ${user.email}: ${error}` });
       return;
     }
 

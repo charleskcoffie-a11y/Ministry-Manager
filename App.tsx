@@ -7,6 +7,7 @@ import PINLock from './components/PINLock';
 import SetPIN from './components/SetPIN';
 import Auth from './components/Auth';
 import { supabase } from './supabaseClient';
+import { getPinLength } from './services/pinService';
 
 // Lazy load route components for code splitting
 const Home = lazy(() => import('./components/Home'));
@@ -69,7 +70,9 @@ const PendingApproval: React.FC<{ email: string; onSignOut: () => void }> = ({ e
 const App: React.FC = () => {
   const [session, setSession] = useState<any>(undefined);
   const [isApproved, setIsApproved] = useState<boolean | null>(null);
-  const [userPin, setUserPin] = useState<string | null | undefined>(undefined); // undefined=loading, null=not set
+  const [pinLength, setPinLength] = useState<number | null | undefined>(undefined); // undefined=loading, null=not set
+  const [pinError, setPinError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [isUnlocked, setIsUnlocked] = useState<boolean>(() => {
     return sessionStorage.getItem('ministryAppUnlocked') === 'true';
   });
@@ -85,60 +88,50 @@ const App: React.FC = () => {
         sessionStorage.removeItem('ministryAppUnlocked');
         setIsUnlocked(false);
         setIsApproved(null);
-        setUserPin(undefined);
+        setPinLength(undefined);
+        setPinError(false);
       }
     });
 
     return () => subscription.unsubscribe();
   }, []);
 
-  // Fetch approval status + PIN whenever session is established
+  // Fetch approval status + PIN whenever someone signs in
+  const userId = session?.user.id;
   useEffect(() => {
-    if (!session) return;
+    if (!userId) return;
+    let current = true;
     setIsApproved(null);
-    setUserPin(undefined);
-    supabase
-      .from('user_profiles')
-      .select('approved, pin')
-      .eq('id', session.user.id)
-      .single()
-      .then(({ data, error }) => {
-        if (error) {
-          // If pin column doesn't exist yet, try fetching just approved
-          if (error.message?.includes('pin')) {
-            supabase
-              .from('user_profiles')
-              .select('approved')
-              .eq('id', session.user.id)
-              .single()
-              .then(({ data: d2 }) => {
-                setIsApproved(d2?.approved ?? false);
-                setUserPin(null); // treat as not set
-              })
-              .catch(() => { setIsApproved(false); setUserPin(null); });
-          } else {
-            setIsApproved(false);
-            setUserPin(null);
-          }
-          return;
-        }
-        setIsApproved(data?.approved ?? false);
-        setUserPin(data?.pin ?? null);
-      })
-      .catch(() => { setIsApproved(false); setUserPin(null); });
-  }, [session]);
+    setPinLength(undefined);
+    setPinError(false);
+    const load = async () => {
+      const { data } = await supabase
+        .from('user_profiles').select('approved').eq('id', userId).single();
+      if (!current) return;
+      setIsApproved(data?.approved ?? false);
+      if (!data?.approved) return;
+      try {
+        const length = await getPinLength();
+        if (current) setPinLength(length);
+      } catch {
+        if (current) setPinError(true);
+      }
+    };
+    load().catch(() => { if (current) setIsApproved(false); });
+    return () => { current = false; };
+  }, [userId, loadAttempt]);
 
   const handleUnlock = () => {
     sessionStorage.setItem('ministryAppUnlocked', 'true');
     setIsUnlocked(true);
   };
 
-  const handlePinSet = (newPin: string) => {
-    setUserPin(newPin);
+  const handlePinSet = (length: number) => {
+    setPinLength(length);
   };
 
-  const handlePinChanged = (newPin: string) => {
-    setUserPin(newPin);
+  const handlePinChanged = (length: number) => {
+    setPinLength(length);
     // Reset unlock so user enters new PIN immediately
     sessionStorage.removeItem('ministryAppUnlocked');
     setIsUnlocked(false);
@@ -149,7 +142,7 @@ const App: React.FC = () => {
   };
 
   // Still checking auth state
-  if (session === undefined || (session && (isApproved === null || userPin === undefined))) {
+  if (session === undefined || (session && (isApproved === null || (isApproved && pinLength === undefined && !pinError)))) {
     return (
       <div className="flex items-center justify-center min-h-screen bg-gray-50">
         <div className="flex flex-col items-center gap-3">
@@ -170,14 +163,25 @@ const App: React.FC = () => {
     return <PendingApproval email={session.user.email} onSignOut={handleSignOut} />;
   }
 
+  if (pinError) {
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-gray-50 px-4">
+        <div role="alert" className="text-center">
+          <p className="text-gray-700 mb-4">Could not load your PIN settings. Check your connection.</p>
+          <button onClick={() => setLoadAttempt(n => n + 1)} className="px-5 py-2.5 bg-indigo-600 text-white rounded-lg font-medium">Try again</button>
+        </div>
+      </div>
+    );
+  }
+
   // Approved but no PIN set yet → let user create their PIN
-  if (userPin === null) {
-    return <SetPIN userId={session.user.id} onPinSet={handlePinSet} />;
+  if (pinLength === null) {
+    return <SetPIN onPinSet={handlePinSet} />;
   }
 
   // Approved but PIN not entered this session
   if (!isUnlocked) {
-    return <PINLock onUnlock={handleUnlock} correctPin={userPin} />;
+    return <PINLock onUnlock={handleUnlock} pinLength={pinLength} />;
   }
 
   return (
