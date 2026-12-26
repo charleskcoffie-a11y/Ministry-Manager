@@ -82,8 +82,14 @@ const ConstitutionReader = ({ passages, title, fileName, selectedPassage, render
 
   useEffect(() => {
     const previousFocus = document.activeElement as HTMLElement | null;
+    // The reader is portalled outside #root, so this keeps Tab from reaching the page it covers.
+    const appRoot = document.getElementById('root');
+    appRoot?.setAttribute('inert', '');
     backButtonRef.current?.focus();
-    return () => previousFocus?.focus?.();
+    return () => {
+      appRoot?.removeAttribute('inert');
+      previousFocus?.focus?.();
+    };
   }, []);
 
   useEffect(() => {

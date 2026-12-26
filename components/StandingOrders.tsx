@@ -695,7 +695,7 @@ const StandingOrders = () => {
     ? selectedDocBookmark?.soLabel || getDocResultLabel(selectedDocItem.text) || (selectedDocItem.page ? `Page ${selectedDocItem.page}` : 'Document Excerpt')
     : 'Document Excerpt';
   const selectedDocExcerptText = selectedDocItem ? getDocExcerptText(selectedDocItem.text) : '';
-  const isSelectedDocBookmarked = selectedDocItem ? docBookmarkMap.has(selectedDocItem.id) : false;
+  const isSelectedDocBookmarked = selectedDocItem ? docBookmarkMap.has(getDocBookmarkKey(selectedDocItem.id, docVersion)) : false;
 
   const closeFullDoc = useCallback(() => setShowFullDoc(false), []);
 
