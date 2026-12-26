@@ -1,5 +1,6 @@
 import { supabase } from '../supabaseClient';
 import { buildBackupHtml, type BackupSection } from '../utils/backupHtml';
+import { unsavedNotesKey } from './constitutionNotes';
 import { fetchAllRows } from './fetchAllRows';
 
 type Row = Record<string, unknown>;
@@ -35,6 +36,7 @@ const TABLES: BackupTable[] = [
   { table: 'church_members', label: 'Members', titleField: 'full_name' },
   { table: 'member_bereavements', label: 'Bereavements', parent: { table: 'church_members', key: 'member_id' } },
   { table: 'member_visits', label: 'Visits', parent: { table: 'church_members', key: 'member_id' } },
+  { table: 'constitution_notes', label: 'Constitution notes and favourites', titleField: 'label', dateField: 'updated_at', deviceKey: unsavedNotesKey },
   { table: 'book_of_worship_notes', label: 'Book of Worship notes', orderBy: 'section_id' },
   { table: 'book_of_worship_annotations', label: 'Book of Worship highlights', dateField: 'created_at' },
 ];
