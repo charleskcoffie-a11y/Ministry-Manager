@@ -46,7 +46,7 @@ export default function DevotionEditor({ devotion, onSave, onCancel }: Props) {
       <p className="text-gray-600">{devotion.scripture}</p>
       {field('title', 'Title', 1)}
       {field('content', 'Devotion', 12)}
-      {devotion.style?.length === 'long' && field('cardReflection', 'Shorter version for the share card', 5)}
+      {(devotion.style?.length === 'long' || devotion.cardReflection) && field('cardReflection', 'Shorter version for the share card', 5)}
       {field('reflectionQuestion', 'Reflection question', 2)}
       {field('prayer', 'Prayer', 3)}
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
