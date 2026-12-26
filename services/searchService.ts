@@ -1,5 +1,6 @@
 import type { DiaryEntry, Idea, Sermon, SermonNote, SermonPoint, Song, StandingOrder } from '../types';
 import { supabase } from '../supabaseClient';
+import { buildConstitutionIndex, type ConstitutionIndex } from '../utils/constitutionSearch';
 import { indexEntry, type IndexedEntry, type SearchEntry } from '../utils/recordSearch';
 import { dedupeSongs } from '../utils/songs';
 import { fetchAllRows } from './fetchAllRows';
@@ -132,19 +133,37 @@ const loadConstitution = async (): Promise<SearchEntry[]> => {
     documents = (data ?? []) as SavedDocument[];
   }
 
-  const passages = documents.flatMap((document) => {
-    const isDraft = document.id === 'standing_orders_draft';
-    return (Array.isArray(document.content) ? document.content : []).map((passage): SearchEntry => {
-      // The constitution page gives draft passages this prefix when it loads them.
-      const id = isDraft && !passage.id.startsWith('draft-') ? `draft-${passage.id}` : passage.id;
-      return {
-        id,
-        title: [isDraft ? 'Draft constitution' : 'Constitution', passage.page && `page ${passage.page}`].filter(Boolean).join(', '),
+  const contentOf = (id: string) => {
+    const content = documents.find((document) => document.id === id)?.content;
+    return Array.isArray(content) ? content : [];
+  };
+  const main = buildConstitutionIndex(contentOf('standing_orders'));
+  // The constitution page gives draft passages this prefix when it loads them.
+  const draft = buildConstitutionIndex(
+    contentOf('standing_orders_draft').map((passage) => ({
+      ...passage,
+      id: passage.id.startsWith('draft-') ? passage.id : `draft-${passage.id}`,
+    })),
+    main
+  );
+
+  const toEntries = (source: ConstitutionIndex, isDraft: boolean) => {
+    const headings = new Map(source.headings.map((heading) => [heading.index, heading]));
+    const name = isDraft ? 'Draft constitution' : 'Constitution';
+    return source.passages.flatMap((passage, index): SearchEntry[] => {
+      if (source.contents.has(index)) return [];
+      const heading = headings.get(index);
+      return [{
+        id: passage.id,
+        title: heading?.title ?? [name, passage.page && `page ${passage.page}`].filter(Boolean).join(', '),
+        detail: heading ? [name, heading.soNumber && `S.O ${heading.soNumber}`].filter(Boolean).join(' · ') : undefined,
+        keys: heading?.soNumber ? [`S.O ${heading.soNumber}`] : [],
         body: passage.text,
-        target: { path: '/standing-orders', state: { openPassage: { id, version: isDraft ? 'draft' : 'main' } } },
-      };
+        target: { path: `/standing-orders?${new URLSearchParams({ ...(isDraft ? { doc: 'draft' } : {}), at: passage.id })}` },
+      }];
     });
-  });
+  };
+  const passages = [...toEntries(main, false), ...toEntries(draft, true)];
 
   // The constitution page shows this older table only when no document has been uploaded.
   if (documents.some((document) => document.id === 'standing_orders')) return passages;

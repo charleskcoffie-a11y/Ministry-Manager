@@ -66,7 +66,7 @@ const OfflineCard: React.FC = () => {
       </h2>
       <p className="text-gray-600 dark:text-slate-300">
         Hymns, canticles and the constitution are saved on this device and refreshed about once a day.
-        With no internet, the app opens them without a PIN, along with your constitution bookmarks.
+        With no internet, the app opens them without a PIN, along with your constitution notes and favourites.
         Your diary, sermons, counseling notes and other records are not saved here.
       </p>
       {status && (

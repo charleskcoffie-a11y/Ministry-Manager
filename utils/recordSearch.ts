@@ -27,9 +27,9 @@ const SNIPPET_BEFORE = 60;
 const SNIPPET_LENGTH = 200;
 const EXACT_SCORE = 1000;
 
-/** Folds accents and Akan letters, and writes "S.O. 60" and "Standing Order 60" the same way. */
+/** Folds accents and Akan letters, and writes "S.O. 60", "s.o60" and "Standing Order 60" the same way. */
 const fold = (value: string) =>
-  normalizeSearchText(value).replace(/\b(?:s o|standing orders?) (?=\d)/g, 'so ');
+  normalizeSearchText(value).replace(/\b(?:s ?o|standing orders?) ?(?=\d)/g, 'so ');
 
 const compact = (value: string) => value.replace(/ /g, '');
 
