@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
+import { useOpenRecord } from '../hooks/useOpenRecord';
 import { MeetingMinutesData, MeetingAgendaItem, MeetingActionItem } from '../types';
 import { assistMeetingMinutes, getAiErrorMessage } from '../services/geminiService';
 import { 
@@ -106,6 +107,8 @@ const MeetingMinutes: React.FC = () => {
       }
       setLoading(false);
   };
+
+  useOpenRecord(handleLoad);
 
   const handleNew = () => {
       if (confirm("Start a new meeting? Unsaved changes will be lost.")) {

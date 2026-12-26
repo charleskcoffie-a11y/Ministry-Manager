@@ -26,6 +26,22 @@ export default defineConfig(({ mode }) => {
             clientsClaim: true,
             skipWaiting: true,
             cleanupOutdatedCaches: true,
+            runtimeCaching: [
+              {
+                urlPattern: /^https:\/\/fonts\.googleapis\.com\//,
+                handler: 'StaleWhileRevalidate',
+                options: { cacheName: 'font-styles' },
+              },
+              {
+                urlPattern: /^https:\/\/fonts\.gstatic\.com\//,
+                handler: 'CacheFirst',
+                options: {
+                  cacheName: 'font-files',
+                  expiration: { maxEntries: 20 },
+                  cacheableResponse: { statuses: [0, 200] },
+                },
+              },
+            ],
           },
           includeAssets: ["apple-touch-icon.png"],
           manifest: {

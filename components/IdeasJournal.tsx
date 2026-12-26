@@ -1,6 +1,7 @@
 
 import React, { useEffect, useState, useMemo } from 'react';
 import { supabase } from '../supabaseClient';
+import { useOpenRecord } from '../hooks/useOpenRecord';
 import { Idea } from '../types';
 import { 
   Lightbulb, Plus, MapPin, Loader2, Sparkles, X, 
@@ -157,6 +158,11 @@ const IdeasJournal: React.FC = () => {
       setAiContent('');
       setIsModalOpen(true);
   };
+
+  useOpenRecord((id) => {
+      const idea = ideas.find((item) => item.id === id);
+      if (idea) openEditIdea(idea);
+  }, !loading);
 
   const closeModal = () => {
       setIsModalOpen(false);

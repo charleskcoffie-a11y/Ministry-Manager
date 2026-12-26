@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
+import { useOpenRecord } from '../hooks/useOpenRecord';
 import { Sermon, Song, ServiceHymnAiGuidance, ServiceHymnPlanRecord, ServiceHymnSelection, ServiceHymnSlot } from '../types';
 import { generateServiceHymnGuidance, generateSermonOutline, generateSermonSection, getAiErrorMessage, getAiFeatureStatus, ServiceHymnAiPlan } from '../services/geminiService';
 import { 
@@ -914,6 +915,11 @@ const SermonBuilder: React.FC = () => {
             restoreHymnPlanFromRecord(sermon.service_hymns);
       setMode('edit');
   };
+
+  useOpenRecord((id) => {
+      const sermon = sermons.find((item) => item.id === id);
+      if (sermon) editSermon(sermon);
+  }, sermons.length > 0);
 
   // --- Array Helper Functions ---
   const updateList = (key: keyof Sermon, index: number, value: string) => {
