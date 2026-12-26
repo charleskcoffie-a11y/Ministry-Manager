@@ -8,6 +8,8 @@ import {
   Bell, BookHeart
 } from 'lucide-react';
 import { supabase } from '../supabaseClient';
+import DueReminders from './DueReminders';
+import { notificationsSupported, notify } from '../utils/notifications';
 import { Task, DiaryEntry } from '../types';
 import { explainStandingOrder, getAiDailyVerse, getAiFeatureStatus } from '../services/geminiService';
 import { useLocalDay } from '../hooks/useLocalDay';
@@ -429,7 +431,7 @@ const Home: React.FC = () => {
 
   const fireNotifications = (items: DiaryEntry[], todayStr: string) => {
     if (!notificationsEnabled) return;
-    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    if (!notificationsSupported() || Notification.permission !== 'granted') return;
     const sessionKey = 'diary-notified-' + todayStr;
     const alreadyNotified = new Set<string>(JSON.parse(sessionStorage.getItem(sessionKey) || '[]'));
     const today = new Date(); today.setHours(0,0,0,0);
@@ -439,9 +441,9 @@ const Home: React.FC = () => {
       const d = new Date(entry.remind_on + 'T00:00:00');
       const days = Math.round((d.getTime() - today.getTime()) / 86400000);
       const when = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`;
-      new Notification(`📅 ${entry.category}: ${entry.title}`, {
+      void notify(`📅 ${entry.category}: ${entry.title}`, {
         body: when + (entry.remind_on !== todayStr ? ` – ${entry.remind_on}` : ''),
-        icon: '/Ministry-Manager/apple-touch-icon.png',
+        path: '/diary',
       });
       alreadyNotified.add(entry.id);
     }
@@ -814,11 +816,11 @@ const Home: React.FC = () => {
         <div className="space-y-6 md:space-y-8">
              
              {/* 0. Notification permission banner */}
-             {!notificationsEnabled && notifPermission === 'default' && upcomingDiary.length > 0 && (
+             {notifPermission === 'default' && (
                <div className="flex items-center justify-between gap-3 bg-indigo-50 border border-indigo-200 rounded-2xl px-5 py-3">
                  <div className="flex items-center gap-2 text-sm text-indigo-700">
                    <Bell className="w-4 h-4 shrink-0" />
-                   <span>Enable notifications to get reminders for upcoming diary events.</span>
+                   <span>Turn on alerts for reminders and diary events while the app is open.</span>
                  </div>
                  <button
                    onClick={requestNotifPermission}
@@ -828,6 +830,8 @@ const Home: React.FC = () => {
                  </button>
                </div>
              )}
+
+             <DueReminders />
 
              {/* 1. Upcoming Diary Events */}
              {upcomingDiary.length > 0 && (

@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
+import { checkPin, savePin } from '../services/pinService';
 import { APP_CONSTANTS } from '../constants';
 import { 
   Settings as SettingsIcon, CheckCircle2, XCircle, Loader2, Database, 
@@ -18,7 +19,7 @@ type ConstitutionStatus = {
   updatedAt: string | null;
 };
 
-const Settings: React.FC<{ onPinChanged?: (newPin: string) => void }> = ({ onPinChanged }) => {
+const Settings: React.FC<{ onPinChanged?: (length: number) => void }> = ({ onPinChanged }) => {
   const { modalState, showAlert, showConfirm, closeModal } = useModal();
   
   // Connection Test State
@@ -55,7 +56,6 @@ const Settings: React.FC<{ onPinChanged?: (newPin: string) => void }> = ({ onPin
   const [ocrError, setOcrError] = useState<string | null>(null);
 
   // Security / PIN State
-  const [currentLoginPin, setCurrentLoginPin] = useState<string | null>(null); // loaded from Supabase
   const [oldPin, setOldPin] = useState('');
   // Account password (Supabase email/password)
   const [newAccountPassword, setNewAccountPassword] = useState('');
@@ -64,17 +64,10 @@ const Settings: React.FC<{ onPinChanged?: (newPin: string) => void }> = ({ onPin
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [pinMessage, setPinMessage] = useState({ text: '', type: '' });
-  const [oldCounselingCode, setOldCounselingCode] = useState('');
-  const [newCounselingCode, setNewCounselingCode] = useState('');
-  const [confirmCounselingCode, setConfirmCounselingCode] = useState('');
-  const [counselingCodeMessage, setCounselingCodeMessage] = useState({ text: '', type: '' });
   const [oldSettingsLockPin, setOldSettingsLockPin] = useState('');
   const [newSettingsLockPin, setNewSettingsLockPin] = useState('');
   const [confirmSettingsLockPin, setConfirmSettingsLockPin] = useState('');
   const [settingsLockPinMessage, setSettingsLockPinMessage] = useState({ text: '', type: '' });
-  const [currentCounselingCode, setCurrentCounselingCode] = useState(
-    () => localStorage.getItem(APP_CONSTANTS.COUNSELING_MASTER_CODE_STORAGE_KEY) || APP_CONSTANTS.COUNSELING_MASTER_CODE
-  );
 
   // Verse Settings
   const [verseSource, setVerseSource] = useState('plan');
@@ -126,34 +119,26 @@ CREATE POLICY "Allow all"
     });
   };
 
-  const normalizeCounselingCode = (value: unknown): string | null => {
-    if (typeof value === 'string' && /^\d{4,6}$/.test(value)) return value;
-
-    if (value && typeof value === 'object') {
-      const maybeCode = (value as { code?: unknown }).code;
-      if (typeof maybeCode === 'string' && /^\d{4,6}$/.test(maybeCode)) {
-        return maybeCode;
-      }
-    }
-
-    return null;
+  // This page can have its own password, kept on this device. Otherwise it uses the login PIN.
+  const checkSettingsPassword = async (entered: string) => {
+    const devicePassword = localStorage.getItem(APP_CONSTANTS.SETTINGS_LOCK_PIN_STORAGE_KEY);
+    if (!devicePassword) return checkPin(entered);
+    const ok = entered === devicePassword;
+    return { ok, message: ok ? '' : 'Incorrect settings password' };
   };
 
-  const getCurrentLoginPin = () => currentLoginPin || APP_CONSTANTS.DEFAULT_PIN;
-  const getCurrentSettingsLockPin = () => localStorage.getItem(APP_CONSTANTS.SETTINGS_LOCK_PIN_STORAGE_KEY) || getCurrentLoginPin();
-
-  const handleUnlockSettings = (e: React.FormEvent) => {
+  const handleUnlockSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    const currentSettingsLockPin = getCurrentSettingsLockPin();
+    const result = await checkSettingsPassword(settingsAccessPin.trim());
 
-    if (settingsAccessPin.trim() === currentSettingsLockPin) {
+    if (result.ok) {
       setSettingsUnlocked(true);
       setSettingsAccessError('');
       setSettingsAccessPin('');
       return;
     }
 
-    setSettingsAccessError('Incorrect settings lock password');
+    setSettingsAccessError(result.message);
     setSettingsAccessPin('');
   };
 
@@ -165,12 +150,11 @@ CREATE POLICY "Allow all"
 
   useEffect(() => {
       setVerseSource(localStorage.getItem('dailyVerseSource') || (getAiFeatureStatus().available ? 'ai' : 'plan'));
-      // Load the user's PIN and notification preference from Supabase on mount
+      // Load the user's notification preference from Supabase on mount
       supabase.auth.getUser().then(({ data: { user } }) => {
         if (!user) return;
-        supabase.from('user_profiles').select('pin, notifications_enabled').eq('id', user.id).single()
+        supabase.from('user_profiles').select('notifications_enabled').eq('id', user.id).single()
           .then(({ data }) => {
-            if (data?.pin) setCurrentLoginPin(data.pin);
             if (typeof data?.notifications_enabled === 'boolean') {
               setNotificationsEnabled(data.notifications_enabled);
               localStorage.setItem('notifications_enabled', String(data.notifications_enabled));
@@ -185,7 +169,6 @@ CREATE POLICY "Allow all"
   useEffect(() => {
       if (!settingsUnlocked) return;
       checkConnection();
-      loadCounselingCode();
       void loadConstitutionStatuses();
   }, [settingsUnlocked]);
 
@@ -201,29 +184,6 @@ CREATE POLICY "Allow all"
       setConnectionStatus(error ? 'disconnected' : 'connected');
     } catch {
       setConnectionStatus('disconnected');
-    }
-  };
-
-  const loadCounselingCode = async () => {
-    try {
-      const { data, error } = await supabase
-        .from('uploaded_documents')
-        .select('content')
-        .eq('id', APP_CONSTANTS.COUNSELING_MASTER_CODE_DOC_ID)
-        .single();
-
-      if (error && (error as any).code !== 'PGRST116') {
-        console.error('Failed to load counseling code from database:', error);
-        return;
-      }
-
-      const syncedCode = normalizeCounselingCode(data?.content);
-      if (!syncedCode) return;
-
-      localStorage.setItem(APP_CONSTANTS.COUNSELING_MASTER_CODE_STORAGE_KEY, syncedCode);
-      setCurrentCounselingCode(syncedCode);
-    } catch (error) {
-      console.error('Unexpected error loading counseling code:', error);
     }
   };
 
@@ -644,14 +604,7 @@ CREATE POLICY "Allow all"
     e.preventDefault();
     setPinMessage({ text: '', type: '' });
 
-    const storedPin = getCurrentLoginPin();
-
-    if (oldPin !== storedPin) {
-      setPinMessage({ text: 'Incorrect current login password', type: 'error' });
-      return;
-    }
-
-    if (newPin.length < 4 || newPin.length > 6) {
+    if (!/^\d{4,6}$/.test(newPin)) {
       setPinMessage({ text: 'New login password must be 4-6 digits', type: 'error' });
       return;
     }
@@ -661,86 +614,26 @@ CREATE POLICY "Allow all"
       return;
     }
 
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      setPinMessage({ text: 'Not signed in. Please log in again.', type: 'error' });
+    const result = await savePin(newPin, oldPin);
+    if (!result.ok) {
+      setPinMessage({ text: result.message, type: 'error' });
       return;
     }
 
-    const { error } = await supabase
-      .from('user_profiles')
-      .update({ pin: newPin })
-      .eq('id', user.id);
-
-    if (error) {
-      setPinMessage({ text: 'Failed to update PIN. Please try again.', type: 'error' });
-      return;
-    }
-
-    setCurrentLoginPin(newPin);
     setPinMessage({ text: 'Login password updated successfully!', type: 'success' });
     setOldPin('');
     setNewPin('');
     setConfirmPin('');
-    onPinChanged?.(newPin);
+    onPinChanged?.(newPin.length);
   };
 
-  const handleChangeCounselingCode = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setCounselingCodeMessage({ text: '', type: '' });
-
-    const storedCounselingCode = currentCounselingCode;
-
-    if (oldCounselingCode !== storedCounselingCode) {
-      setCounselingCodeMessage({ text: 'Incorrect current counseling code', type: 'error' });
-      return;
-    }
-
-    if (!/^\d{4,6}$/.test(newCounselingCode)) {
-      setCounselingCodeMessage({ text: 'New code must be 4-6 digits', type: 'error' });
-      return;
-    }
-
-    if (newCounselingCode !== confirmCounselingCode) {
-      setCounselingCodeMessage({ text: 'New codes do not match', type: 'error' });
-      return;
-    }
-
-    localStorage.setItem(APP_CONSTANTS.COUNSELING_MASTER_CODE_STORAGE_KEY, newCounselingCode);
-    setCurrentCounselingCode(newCounselingCode);
-
-    const { error } = await supabase
-      .from('uploaded_documents')
-      .upsert(
-        {
-          id: APP_CONSTANTS.COUNSELING_MASTER_CODE_DOC_ID,
-          filename: 'counseling_master_code.json',
-          content: { code: newCounselingCode },
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'id' }
-      );
-
-    if (error) {
-      console.error('Failed to sync counseling code to database:', error);
-      setCounselingCodeMessage({ text: 'Code updated locally. Database sync failed.', type: 'error' });
-    } else {
-      setCounselingCodeMessage({ text: 'Counseling code updated and synced!', type: 'success' });
-    }
-
-    setOldCounselingCode('');
-    setNewCounselingCode('');
-    setConfirmCounselingCode('');
-  };
-
-  const handleChangeSettingsLockPin = (e: React.FormEvent) => {
+  const handleChangeSettingsLockPin = async (e: React.FormEvent) => {
     e.preventDefault();
     setSettingsLockPinMessage({ text: '', type: '' });
 
-    const storedSettingsLockPin = getCurrentSettingsLockPin();
-
-    if (oldSettingsLockPin !== storedSettingsLockPin) {
-      setSettingsLockPinMessage({ text: 'Incorrect current settings lock password', type: 'error' });
+    const result = await checkSettingsPassword(oldSettingsLockPin);
+    if (!result.ok) {
+      setSettingsLockPinMessage({ text: result.message, type: 'error' });
       return;
     }
 
@@ -1087,7 +980,7 @@ CREATE POLICY "Allow all"
            <div className="bg-slate-50 p-6 rounded-lg border border-slate-100">
               <h3 className="font-bold text-slate-700 mb-2">Login Password (App Lock)</h3>
               <p className="text-sm text-slate-500 mb-4">
-                Change the PIN used to unlock the app at startup.
+                Change the PIN used to unlock the app and your counseling notes.
               </p>
               
               <form onSubmit={handleChangePin} className="space-y-4">
@@ -1189,57 +1082,6 @@ CREATE POLICY "Allow all"
                   )}
                 </form>
               </div>
-
-           <div className="bg-slate-50 p-6 rounded-lg border border-slate-100">
-              <h3 className="font-bold text-slate-700 mb-2 flex items-center gap-2">
-                <KeyRound className="w-4 h-4" /> Counseling Master Code
-              </h3>
-              <p className="text-sm text-slate-500 mb-4">
-                Change the code used to unlock the Counseling page.
-                Default code is <strong>{APP_CONSTANTS.COUNSELING_MASTER_CODE}</strong>.
-              </p>
-
-              <form onSubmit={handleChangeCounselingCode} className="space-y-4">
-                 <div>
-                    <input
-                      type="password"
-                      placeholder="Current code"
-                      className="w-full p-2.5 border rounded-lg focus:ring-2 focus:ring-slate-400 outline-none"
-                      value={oldCounselingCode}
-                      onChange={e => setOldCounselingCode(e.target.value)}
-                      maxLength={6}
-                    />
-                 </div>
-                 <div className="grid grid-cols-2 gap-3">
-                    <input
-                      type="password"
-                      placeholder="New code"
-                      className="w-full p-2.5 border rounded-lg focus:ring-2 focus:ring-slate-400 outline-none"
-                      value={newCounselingCode}
-                      onChange={e => setNewCounselingCode(e.target.value)}
-                      maxLength={6}
-                    />
-                    <input
-                      type="password"
-                      placeholder="Confirm"
-                      className="w-full p-2.5 border rounded-lg focus:ring-2 focus:ring-slate-400 outline-none"
-                      value={confirmCounselingCode}
-                      onChange={e => setConfirmCounselingCode(e.target.value)}
-                      maxLength={6}
-                    />
-                 </div>
-
-                 <button type="submit" className="w-full py-2.5 bg-slate-800 text-white rounded-lg hover:bg-black font-medium transition-colors flex items-center justify-center gap-2">
-                    <Save className="w-4 h-4" /> Update Code
-                 </button>
-
-                 {counselingCodeMessage.text && (
-                   <div className={`text-sm text-center font-medium py-2 rounded ${counselingCodeMessage.type === 'success' ? 'text-green-700 bg-green-50' : 'text-red-700 bg-red-50'}`}>
-                     {counselingCodeMessage.text}
-                   </div>
-                 )}
-              </form>
-           </div>
 
            {/* Account Password (Supabase login) */}
            <div className="bg-slate-50 p-6 rounded-lg border border-slate-100">
