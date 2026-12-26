@@ -14,7 +14,7 @@ import { devotionLabels, languageNames, loadDevotionStyle, saveDevotionStyle, ty
 import { getGeneralPreparedDevotion, getPreparedDevotion } from '../utils/preparedDevotions';
 import { useLocalDay } from '../hooks/useLocalDay';
 import { DailyVersePlan, type DailyPlan } from '../utils/dailyVersePlan';
-import { getVerseByReference } from '../services/dailyVerseService';
+import { getScriptureText, getVerseByReference } from '../services/dailyVerseService';
 import { DailyVerse } from '../types';
 import { useLocation } from 'react-router-dom';
 
@@ -71,6 +71,17 @@ const Devotion: React.FC = () => {
   // The library entry on screen; a prepared devotion has none until it is edited.
   const [record, setRecord] = useState<SavedDevotion | null>(null);
   const [editing, setEditing] = useState(false);
+  const [passage, setPassage] = useState<Awaited<ReturnType<typeof getScriptureText>>>(null);
+  const openReference = generatedContent?.scripture;
+  useEffect(() => {
+    let active = true;
+    setPassage(null);
+    if (openReference) {
+      getScriptureText(openReference).then(found => { if (active) setPassage(found); })
+        .catch(error => console.warn('Could not load the scripture:', error));
+    }
+    return () => { active = false; };
+  }, [openReference]);
 
   const activePlan = useMemo(
     () => DailyVersePlan.planForDate(mode === 'date' ? selectedDate : todayStr),
@@ -214,7 +225,7 @@ Date: ${generatedContent.date}
 Title: ${generatedContent.title}
 
 Scripture:
-${generatedContent.scripture}
+${generatedContent.scripture}${passage ? `\n${passage.text} (${passage.translation})` : ''}
 
 Reflection:
 ${generatedContent.content}
@@ -244,7 +255,7 @@ ${generatedContent.prayer}`;
       const dateStrFinal = new Date(generatedContent.date + 'T12:00:00').toLocaleDateString('en-US', {
         weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
       });
-      const finalDoc = await createDevotionPdf(generatedContent, dateStrFinal);
+      const finalDoc = await createDevotionPdf(generatedContent, dateStrFinal, await getScriptureText(generatedContent.scripture));
 
       // Generate PDF as blob for sharing
       const pdfBlob = finalDoc.output('blob');
@@ -287,7 +298,7 @@ ${generatedContent.prayer}`;
       // Fallback: Share as text
       const shareText = `${generatedContent.title}
 
-${generatedContent.scripture}
+${generatedContent.scripture}${passage ? `\n${passage.text} (${passage.translation})` : ''}
 
 ${generatedContent.content}
 
@@ -587,8 +598,9 @@ ${labels.prayer}: ${generatedContent.prayer}
                     {/* Scripture Quote */}
                     <div className="bg-red-50/50 border-l-4 border-red-500 p-6 my-8 rounded-r-lg">
                         <p className="font-serif text-xl md:text-2xl text-red-900 italic leading-relaxed">
-                            "{generatedContent.scripture}"
+                            {passage ? passage.text : generatedContent.scripture}
                         </p>
+                        {passage && <p className="mt-3 font-semibold text-red-900">{generatedContent.scripture} ({passage.translation})</p>}
                     </div>
 
                     {/* Main Content */}

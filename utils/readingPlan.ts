@@ -37,7 +37,7 @@ const EPIPHANY = [
   'Mark 5:35-42|Do Not Fear, Only Believe', 'Mark 6:30-34|Come Away and Rest', 'Matthew 14:15-20|Five Loaves and Two Fish',
   'Matthew 14:27-32|Peter on the Water', 'Mark 7:31-35|Be Opened', 'Mark 9:21-24|Help My Unbelief',
   'John 3:1-6|Born from Above', 'John 3:16|A Love That Gives', 'John 4:7-14|Living Water',
-  'John 4:28-30|Come, See a Man', 'John 4:46-51|Your Son Will Live', 'John 5:5-9|Rise and Walk',
+  'John 4:28-30|Come, See a Man', 'John 4:46-51|Your Son Will Live', 'John 5:5-8|Rise and Walk',
   'John 6:32-35|The Bread of Life', 'John 6:66-69|To Whom Shall We Go?', 'John 8:12|The Light of the World',
   'John 9:1-7|That God’s Works Be Displayed', 'John 10:1-5|The Shepherd’s Voice', 'Psalm 67:1-4|Let the Nations Be Glad',
   'Isaiah 49:5-6|A Light to the Nations', 'Acts 10:34-36|God Shows No Partiality', 'Ephesians 3:4-9|The Mystery Made Known',

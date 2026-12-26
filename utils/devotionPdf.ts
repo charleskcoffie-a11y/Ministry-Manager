@@ -20,10 +20,12 @@ async function embedFonts(pdf: jsPDF) {
   })));
 }
 
-export async function createDevotionPdf(reading: DevotionalResponse, dateLabel: string) {
+export async function createDevotionPdf(reading: DevotionalResponse, dateLabel: string,
+  passage: { text: string; translation: string } | null) {
+  const scriptureText = passage ? `${passage.text}\n${reading.scripture} (${passage.translation})` : reading.scripture;
   const pdf = new jsPDF({ format: 'a5', orientation: 'portrait', unit: 'mm' });
   const labels = devotionLabels[reading.style?.language || 'en'];
-  const embedded = needsEmbeddedFonts([reading.title, reading.scripture, reading.content,
+  const embedded = needsEmbeddedFonts([reading.title, scriptureText, reading.content,
     reading.reflectionQuestion, reading.prayer, labels.reflection, labels.prayer].join(' '));
   if (embedded) await embedFonts(pdf);
   const setFont = (family: string, style: string) =>
@@ -56,7 +58,7 @@ export async function createDevotionPdf(reading: DevotionalResponse, dateLabel: 
     const family = scripture || label === 'Prayer' ? 'times' : 'helvetica';
     const style = scripture || label === 'Reflection' ? 'italic' : 'normal';
     setFont(family, style);
-    pdf.setFontSize(scripture ? 13 : 11);
+    pdf.setFontSize(scripture ? 12 : 11);
     const lines: string[] = pdf.splitTextToSize(body, width - 2 * margin - 12);
     while (lines.length) {
       reserve(25);
@@ -84,7 +86,7 @@ export async function createDevotionPdf(reading: DevotionalResponse, dateLabel: 
       }
       pdf.setTextColor(ink);
       setFont(family, style);
-      pdf.setFontSize(scripture ? 13 : 11);
+      pdf.setFontSize(scripture ? 12 : 11);
       chunk.forEach((line, index) => pdf.text(line, margin + 5, y + (scripture ? 7 : 14) + index * 5));
       y += boxHeight + 3;
     }
@@ -96,7 +98,7 @@ export async function createDevotionPdf(reading: DevotionalResponse, dateLabel: 
   pdf.setFillColor('#ef4444');
   pdf.roundedRect(width / 2 - 7, y - 2, 14, 1, 0.5, 0.5, 'F');
   y += 3;
-  section('', reading.scripture, '#7f1d1d', '#fff1f2');
+  section('', scriptureText, '#7f1d1d', '#fff1f2');
   y += 2;
   for (const paragraph of devotionParagraphs(reading.content)) text(paragraph, 11, 'normal', '#374151');
   section('Reflection', reading.reflectionQuestion, '#1e4081', '#eff6ff');

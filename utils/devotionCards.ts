@@ -122,9 +122,9 @@ function drawScene(ctx: Ctx, theme: Theme, horizon: number) {
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, width, horizon);
 
-  const x = 790;
-  const y = motif === 'star' ? horizon - 235 : horizon - 130;
-  const glow = ctx.createRadialGradient(x, y, 0, x, y, 430);
+  const x = 930;
+  const y = motif === 'star' ? horizon - 150 : horizon - 84;
+  const glow = ctx.createRadialGradient(x, y, 0, x, y, 340);
   glow.addColorStop(0, theme.glow);
   glow.addColorStop(1, `${theme.glow}00`);
   ctx.globalAlpha = 0.75;
@@ -153,10 +153,10 @@ function drawScene(ctx: Ctx, theme: Theme, horizon: number) {
   ctx.globalAlpha = 1;
   ctx.fillStyle = theme.glow;
   if (motif === 'star') {
-    drawStar(ctx, x, y, 150, 15);
+    drawStar(ctx, x, y, 100, 11);
   } else if (motif === 'flame') {
-    for (const [size, color] of [[1, '#ffcf5c'], [0.62, '#fff3c9']] as const) {
-      const base = y + 60;
+    for (const [size, color] of [[0.64, '#ffcf5c'], [0.4, '#fff3c9']] as const) {
+      const base = y + 36;
       ctx.fillStyle = color;
       ctx.beginPath();
       ctx.moveTo(x + 10 * size, base - 300 * size);
@@ -167,19 +167,19 @@ function drawScene(ctx: Ctx, theme: Theme, horizon: number) {
     }
   } else {
     ctx.beginPath();
-    ctx.arc(x, y, motif === 'sunrise' ? 120 : 92, 0, Math.PI * 2);
+    ctx.arc(x, y, motif === 'sunrise' ? 78 : 62, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  drawHill(ctx, theme.hills[0], horizon - 110, horizon - 215, horizon - 60, horizon + 40);
-  if (motif === 'cross' || motif === 'sunrise') drawCross(ctx, x, horizon - 90, 215, theme.hills[1]);
+  drawHill(ctx, theme.hills[0], horizon - 66, horizon - 132, horizon - 38, horizon + 30);
+  if (motif === 'cross' || motif === 'sunrise') drawCross(ctx, x, horizon - 54, 140, theme.hills[1]);
   if (motif === 'crosses') {
-    drawCross(ctx, x, horizon - 90, 220, theme.hills[1]);
-    drawCross(ctx, x - 135, horizon - 100, 150, theme.hills[1]);
-    drawCross(ctx, x + 135, horizon - 78, 150, theme.hills[1]);
+    drawCross(ctx, x, horizon - 54, 142, theme.hills[1]);
+    drawCross(ctx, x - 88, horizon - 60, 98, theme.hills[1]);
+    drawCross(ctx, x + 88, horizon - 48, 98, theme.hills[1]);
   }
-  drawHill(ctx, theme.hills[1], horizon - 30, horizon - 60, horizon - 130, horizon + 60);
-  drawHill(ctx, paper, horizon - 5, horizon + 45, horizon - 55, height);
+  drawHill(ctx, theme.hills[1], horizon - 18, horizon - 38, horizon - 80, horizon + 45);
+  drawHill(ctx, paper, horizon - 3, horizon + 28, horizon - 34, height);
 }
 
 function drawIcon(ctx: Ctx, name: 'Reflection' | 'Prayer', x: number, y: number, color: string) {
@@ -209,6 +209,7 @@ function loadFonts(text: string) {
   fonts ||= Promise.allSettled([
     face('Fraunces', 'fraunces-latin-700-normal.woff2', '700'),
     face('Devotion Serif', 'DevotionSerif-Bold.ttf', '700'),
+    face('Devotion Serif', 'DevotionSerif-Regular.ttf', '400'),
     face('Devotion Serif', 'DevotionSerif-Italic.ttf', '400', 'italic'),
     face('Devotion Sans', 'DevotionSans-Regular.ttf', '400'),
     face('Devotion Sans', 'DevotionSans-Bold.ttf', '700'),
@@ -224,7 +225,9 @@ function loadFonts(text: string) {
 export const hasFullCard = (devotion: DevotionalResponse) =>
   !!devotion.cardReflection?.trim() && devotion.style?.length !== 'long';
 
-export async function createDevotionCard(devotion: DevotionalResponse, full = false): Promise<File> {
+export async function createDevotionCard(
+  devotion: DevotionalResponse, passage: { text: string; translation: string } | null, full = false,
+): Promise<File> {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -247,44 +250,47 @@ export async function createDevotionCard(devotion: DevotionalResponse, full = fa
 
   // Akan letters are not in Fraunces, so set the whole title in one font rather than mixing two.
   const titleFamily = /[^\u0000-\u00ff‘’“”–—…]/u.test(title) ? '"Devotion Serif", Georgia, serif' : serif;
-  let titleSize = 116;
+  let titleSize = 88;
   let titleLines: string[] = [];
-  for (; titleSize >= 60; titleSize -= 8) {
+  for (; titleSize >= 52; titleSize -= 6) {
     ctx.font = `700 ${titleSize}px ${titleFamily}`;
-    titleLines = wrap(ctx, title);
-    if (titleLines.length <= (titleSize > 84 ? 2 : 3)) break;
+    titleLines = wrap(ctx, title, 770); // Leaves room for the picture on the right.
+    if (titleLines.length <= (titleSize > 64 ? 2 : 3)) break;
   }
   const titleHeight = Math.round(titleSize * 1.08);
-  const titleTop = 206;
-  const scriptureTop = titleTop + titleLines.length * titleHeight + 26;
-  const minHorizon = scriptureTop + 270;
+  const titleTop = 154;
+  const horizon = titleTop + titleLines.length * titleHeight + 128;
 
-  // Use the largest text that leaves room for the picture.
-  const panelPad = 38;
+  // Use the largest text that fits. The scripture is always complete; only the devotion is ever shortened.
+  const panelPad = 34;
+  const room = footerTop - 24 - horizon - 48;
   const measure = (size: number, last: boolean) => {
+    const verseFont = `400 ${Math.round(size * 1.1)}px "Devotion Serif", Georgia, serif`;
     const bodyFont = `500 ${size}px ${sans}`;
     const questionFont = `700 ${Math.round(size * 1.04)}px ${sans}`;
     const prayerFont = `italic 400 ${Math.round(size * 1.08)}px "Devotion Serif", Georgia, serif`;
-    const lead = Math.round(size * 1.38);
-    const rows = (font: string, text: string, limit: number, max: number) => {
+    const lead = Math.round(size * 1.36);
+    const rows = (font: string, text: string, limit: number) => {
       ctx.font = font;
-      return last ? shorten(ctx, text, limit, max) : wrap(ctx, text, limit);
+      return wrap(ctx, text, limit);
     };
+    const verseRows = passage ? rows(verseFont, passage.text, textWidth - 40) : [];
     const body = paragraphs.length > 2 ? [paragraphs[0], paragraphs.slice(1).join(' ')] : paragraphs;
-    const bodyRows = body.map(text => rows(bodyFont, text, textWidth, 9));
-    const questionRows = rows(questionFont, question, textWidth - panelPad * 2, 4);
-    const prayerRows = rows(prayerFont, prayer, textWidth - panelPad * 2, 4);
-    const panels = (questionRows.length + prayerRows.length) * lead + 2 * (panelPad * 2 + 54);
-    const total = bodyRows.flat().length * lead + (bodyRows.length - 1) * size * 0.55 + panels + 64;
-    return { size, lead, bodyFont, questionFont, prayerFont, bodyRows, questionRows, prayerRows, total };
+    const questionRows = rows(questionFont, question, textWidth - panelPad * 2);
+    const prayerRows = rows(prayerFont, prayer, textWidth - panelPad * 2);
+    const panels = (questionRows.length + prayerRows.length) * lead + 2 * (panelPad * 2 + 50);
+    const fixed = (verseRows.length + 1) * lead + 34 + (body.length - 1) * size * 0.5 + panels + 54;
+    const perParagraph = Math.max(1, Math.floor((room - fixed) / lead / body.length));
+    ctx.font = bodyFont;
+    const bodyRows = body.map(text => last ? shorten(ctx, text, textWidth, perParagraph) : wrap(ctx, text));
+    const total = bodyRows.flat().length * lead + fixed;
+    return { size, lead, bodyFont, questionFont, prayerFont, verseFont, verseRows, bodyRows, questionRows, prayerRows, total };
   };
-  const room = footerTop - 30 - minHorizon - 50;
-  let size = 52;
-  while (size > 28 && measure(size, false).total > room) size -= 2;
-  const text = measure(size, size === 28);
+  let size = 50;
+  while (size > 30 && measure(size, false).total > room) size -= 2;
+  const text = measure(size, size === 30);
   const spare = Math.max(0, room - text.total);
-  const horizon = minHorizon + Math.min(260, spare * 0.6);
-  const gap = Math.min(40, spare * 0.1);
+  const gap = Math.min(60, spare / 5);
 
   ctx.fillStyle = paper;
   ctx.fillRect(0, 0, width, height);
@@ -297,31 +303,44 @@ export async function createDevotionCard(devotion: DevotionalResponse, full = fa
   const tagWidth = ctx.measureText(tagText).width + 56;
   ctx.fillStyle = theme.glow;
   ctx.beginPath();
-  ctx.roundRect(inset, 92, tagWidth, 62, 31);
+  ctx.roundRect(inset, 64, tagWidth, 58, 29);
   ctx.fill();
   ctx.fillStyle = theme.sky[0];
-  ctx.fillText(tagText, inset + 28, 109);
+  ctx.fillText(tagText, inset + 28, 79);
   ctx.textAlign = 'right';
   ctx.fillStyle = '#ffffff';
   ctx.font = `500 32px ${sans}`;
-  ctx.fillText(dateLabel, width - inset, 108);
+  ctx.fillText(dateLabel, width - inset, 78);
   ctx.textAlign = 'left';
 
   ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
   ctx.shadowBlur = 18;
   ctx.font = `700 ${titleSize}px ${titleFamily}`;
   titleLines.forEach((line, i) => ctx.fillText(line, inset, titleTop + i * titleHeight));
-  ctx.font = `700 44px ${sans}`;
-  ctx.fillStyle = theme.glow;
-  ctx.fillText(scripture, inset, scriptureTop, textWidth);
   ctx.shadowColor = 'transparent';
   ctx.shadowBlur = 0;
 
-  let y = horizon + 50 + gap;
+  let y = horizon + 48 + gap;
+  const verseTop = y;
+  ctx.font = text.verseFont;
+  ctx.fillStyle = theme.accent;
+  for (const row of text.verseRows) {
+    ctx.fillText(row, inset + 40, y);
+    y += text.lead;
+  }
+  ctx.font = `700 ${text.size}px ${sans}`;
+  ctx.fillText(passage ? `${scripture} (${passage.translation})` : scripture, inset + 40, y + 6, textWidth - 40);
+  y += text.lead + 6;
+  ctx.fillStyle = theme.glow;
+  ctx.beginPath();
+  ctx.roundRect(inset, verseTop - 2, 10, y - verseTop, 5);
+  ctx.fill();
+  y += 28 + gap;
+
   ctx.font = text.bodyFont;
   ctx.fillStyle = ink;
   text.bodyRows.forEach((rows, i) => {
-    if (i) y += text.size * 0.55;
+    if (i) y += text.size * 0.5;
     for (const row of rows) {
       ctx.fillText(row, inset, y);
       y += text.lead;
@@ -329,7 +348,7 @@ export async function createDevotionCard(devotion: DevotionalResponse, full = fa
   });
 
   const panel = (name: 'Reflection' | 'Prayer', label: string, rows: string[], font: string, fill: string, color: string, labelColor: string) => {
-    const boxHeight = panelPad * 2 + 54 + rows.length * text.lead;
+    const boxHeight = panelPad * 2 + 50 + rows.length * text.lead;
     ctx.fillStyle = fill;
     ctx.beginPath();
     ctx.roundRect(inset, y, textWidth, boxHeight, 36);
@@ -340,10 +359,10 @@ export async function createDevotionCard(devotion: DevotionalResponse, full = fa
     ctx.fillText(label.toUpperCase(), inset + panelPad + 54, y + panelPad + 2);
     ctx.fillStyle = color;
     ctx.font = font;
-    rows.forEach((row, i) => ctx.fillText(row, inset + panelPad, y + panelPad + 58 + i * text.lead));
+    rows.forEach((row, i) => ctx.fillText(row, inset + panelPad, y + panelPad + 52 + i * text.lead));
     y += boxHeight;
   };
-  y += 34 + gap;
+  y += 32 + gap;
   panel('Reflection', labels.reflection, text.questionRows, text.questionFont, theme.accent, '#ffffff', theme.glow);
   y += 22 + gap / 2;
   panel('Prayer', labels.prayer, text.prayerRows, text.prayerFont, theme.tint, ink, theme.accent);

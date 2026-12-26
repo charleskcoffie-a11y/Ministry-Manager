@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Download, Share2, X } from 'lucide-react';
 import type { DevotionalResponse } from '../services/geminiService';
+import { getScriptureText } from '../services/dailyVerseService';
 import { createDevotionCard, hasFullCard } from '../utils/devotionCards';
 
 const canShareFiles = (files: File[]) => {
@@ -28,7 +29,7 @@ export default function DevotionShareCards({ devotion }: { devotion: DevotionalR
     setFailed(false);
     setCard(null);
     setNotice('');
-    createDevotionCard(devotion, full).then(file => {
+    getScriptureText(devotion.scripture).then(passage => createDevotionCard(devotion, passage, full)).then(file => {
       if (!active) return;
       url = URL.createObjectURL(file);
       setCard({ file, url });
